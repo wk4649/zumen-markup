@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.29', d: '2026-12-30', x: 0, ja: ['最初の画面に「ただいまテスト運用中」と表示しました'], vi: ['Màn hình đầu hiện dòng “Hiện đang chạy thử nghiệm”'], f: ['trial'] },
   { v: '1.28', d: '2026-12-29', x: 0, ja: ['保存ボタンの絵を、下向きの矢印からフロッピーディスクに変えました。押したときの動きは同じで、PDFはこの端末に保存されます'], vi: ['Đổi hình nút lưu từ mũi tên xuống thành đĩa mềm. Cách hoạt động không đổi, PDF vẫn được lưu trong máy này'], f: ['save'] },
   { v: '1.27', d: '2026-12-29', x: 0, ja: ['最初の画面に「既存アプリと異なる仕様」を追加。このアプリのために追加した仕様とツールを、図でまとめて見られます。これから追加する分も自動で載ります'], vi: ['Thêm “Điểm khác với ứng dụng có sẵn” ở màn hình đầu: xem bằng hình các tính năng và công cụ được thêm riêng cho ứng dụng này. Tính năng thêm sau này cũng tự hiện'], f: ['diff'] },
   { v: '1.26', d: '2026-12-29', ja: ['「色をまとめて変える」を追加。書いた日や時間と今の色で選び、まとめて別の色にできます。ほかの日の書き込みは変わりません', '書き込みの一覧を「日付ごと」に分けて見られます', '写した書き込みには、写した日時が付くようになりました'], vi: ['Thêm “Đổi màu hàng loạt”: chọn theo ngày giờ ghi và màu hiện tại rồi đổi cùng lúc. Ghi chú ngày khác không đổi', 'Danh sách ghi chú xem được “Theo ngày”', 'Ghi chú được sao chép mang ngày giờ lúc sao chép'], f: ['recolorday', 'bydate', 'copyday'] },
