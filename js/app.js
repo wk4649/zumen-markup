@@ -13,7 +13,7 @@ import * as S from './shapes.js';
 import * as G from './geom.js';
 import * as DB from './store.js';
 import * as IO from './pdfio.js';
-import { UIDEF, RADIAL, defLayout } from './bars.js';
+import { UIDEF, defLayout } from './bars.js';
 import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
 import { memoDialog } from './memolist.js';
@@ -32,8 +32,8 @@ const DEF = {
   styles: { pen: { color: '#e02020', width: 1.6, op: 1, press: true }, hl: { color: '#ffe600', width: 14, op: .8 }, eraser: { width: 26, part: false }, text: { color: '#e02020', size: 14, border: false }, callout: { color: '#e02020', size: 14 }, note: { color: '#ffd54a', width: 1 },
     ...Object.fromEntries(['line', 'arrow', 'polyline', 'curve', 'rect', 'ellipse', 'polygon', 'cloud', 'cloudpoly', ...Object.keys(S.PRESET)].map((t) => [t, { color: '#e02020', width: 1.5, op: 1, ...(t === 'arrow' ? { ends: ['none', 'arrow'] } : {}) }])), ...Object.fromEntries([['t-hl', '#ffe600', .6], ['t-ul', '#e02020', 1], ['t-sq', '#e02020', 1], ['t-st', '#e02020', 1], ['link', '#1557d6', 1], ['laser', '#ff2020', 1], ['audio', '#9fd0ff', 1]].map(([t, color, op]) => [t, { color, op, width: 1 }])), stamp: { op: 1 }, word: { color: '#e02020', size: 14 }, ck: { color: '#d01818', size: 16, op: 1 }, ...Object.fromEntries(['m-dist', 'm-path', 'm-rect', 'm-area', 'm-angle', 'm-count', 'calib'].map((t) => [t, { color: '#1557d6', width: 1, size: 11, op: 1, unit: 'mm' }])) },
   presets: [{ t: 'pen', s: { color: '#e02020', width: 1.6, op: 1, press: true } }, { t: 'pen', s: { color: '#1557d6', width: 1.6, op: 1, press: true } }, { t: 'hl', s: { color: '#ffe600', width: 14, op: .8 } }],
-  ...PDEF, look: LOOK, lang: '', seen: '', finger: 'auto', press: 'menu', wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
-  checks: SAMPLE, pal: [], radial: RADIAL, ui: UIDEF, size: 'm', barMin: false, osnap: false, grid: '', keys: { v: 'select', l: 'lasso', p: 'pen', h: 'hl', e: 'eraser', t: 'text', m: 'm-dist', a: 'arrow', r: 'rect', c: 'cloud', n: 'note' } };
+  ...PDEF, look: LOOK, lang: '', seen: '', finger: 'auto', wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
+  checks: SAMPLE, pal: [], ui: UIDEF, size: 'm', barMin: false, osnap: false, grid: '', keys: { v: 'select', l: 'lasso', p: 'pen', h: 'hl', e: 'eraser', t: 'text', m: 'm-dist', a: 'arrow', r: 'rect', c: 'cloud', n: 'note' } };
 
 class App {
   async start() {
@@ -53,7 +53,7 @@ class App {
     document.documentElement.dataset.ready = 1;
   }
   migrate(saved) { // 以前の版の設定を引き継ぐ
-    const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets); if (s.radial.length !== 8) s.radial = [...RADIAL];
+    const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets);
     if (!s.adds) { s.adds = 1; if (saved && !s.layout.includes('refer')) { const i = s.layout.indexOf('g:measure'); s.layout.splice(i < 0 ? s.layout.length : i, 0, 'refer'); } }
   }
   design() { return lookDialog(this); }

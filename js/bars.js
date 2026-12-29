@@ -5,7 +5,6 @@ import { icon } from './icons.js';
 const $ = (s) => document.querySelector(s);
 export const phone = () => innerWidth <= 640;
 export const UIDEF = { d: { rail: 'left', rf: [.02, .1], rv: true, bar: null, wrap: false }, m: { rail: 'bottom', rf: [.02, .1], rv: true, bar: null, wrap: false } };
-export const RADIAL = ['pen', 'hl', 'eraser', 'lasso', 'text', 'cloud', 'm-dist', 'arrow'];
 export const defLayout = (presets) => ['hand', 'g:select', 'sep', ...presets.map((p) => 'fav:' + p.id), 'sep', 'pen', 'hl', 'eraser', 'line', 'g:text', 'g:shape', 'g:mark', 'refer', 'g:measure', 'stamp', 'image', 'sign', 'g:other', 'sep', 'osnap', 'ruler', 'finger', 'custom'];
 
 export class Bars {
@@ -53,16 +52,15 @@ export class Bars {
   customize() {
     const C = $('#cust'), { el, btn } = this.ui.kit, U = this.ui, S = U.set; U.closePopups(); C.hidden = false; let seps = 0;
     const tile = (id) => { const i = U.item(id), t = el('button', { type: 'button', className: 'tile' + (id === 'sep' ? ' sep' : ''), 'data-id': id, title: i.label, 'aria-label': i.label, html: (id === 'sep' ? '<i></i>' : icon(i.icon)) + '<small></small>' }); t.lastChild.textContent = tr(i.label); if (i.color) { const c = el('u'); c.style.background = i.color; t.append(c); } seps++; return t; };
-    const A = el('div', { className: 'tiles', 'data-area': 'on' }), B = el('div', { className: 'tiles off', 'data-area': 'off' }), R = el('div', { className: 'tiles' });
+    const A = el('div', { className: 'tiles', 'data-area': 'on' }), B = el('div', { className: 'tiles off', 'data-area': 'off' });
     const fill = () => { A.replaceChildren(...S.layout.map(tile)); const has = new Set(S.layout); B.replaceChildren(tile('sep'), ...U.allItems().filter((x) => !has.has(x)).map(tile)); };
     const save = () => { const l = [...A.children].map((t) => t.dataset.id); if (l.join() === S.layout.join()) return; S.layout = l; U.app.saveSet(); U.toolChanged(); fill(); };
-    const rad = () => R.replaceChildren(...S.radial.map((id, i) => { const t = tile(id); t.dataset.pop = 1; t.onclick = () => U.pop(t, U.radialItems().map((x) => U.kit.btnT(U.item(x).icon, U.item(x).label, () => { S.radial[i] = x; U.app.saveSet(); U.closePopups(); rad(); }, { className: x === id ? 'on' : '' }))); return t; }));
-    this.sortable(C, A, B, save); fill(); rad();
+    this.sortable(C, A, B, save); fill();
     const chips = el('div', { className: 'chips' }), sz = () => chips.replaceChildren(...[['s', '小'], ['m', '標準'], ['l', '大']].map(([v, t]) => el('button', { type: 'button', className: S.size === v ? 'on' : '', onclick: () => { S.size = v; U.app.saveSet(); this.apply(); U.toolChanged(); sz(); } }, t))); sz();
     const close = () => { C.hidden = true; }; this.closeCust = close;
     C.replaceChildren(el('div', { className: 'ch' }, el('h2', {}, 'ツールの並べ替え'), el('button', { type: 'button', className: 'primary', onclick: close }, '完了')), el('div', { className: 'cb' },
-      el('p', {}, 'ドラッグで並べ替え。タップすると、上と下の間で移動します。'), el('h3', {}, 'バーに出すツール'), A, el('h3', {}, 'しまってあるツール'), B, el('h3', {}, '円形メニュー(長押し・右クリック)の8個'), R, el('h3', {}, 'ボタンの大きさ'), chips,
-      el('div', { className: 'chips', style: 'margin-top:18px' }, el('button', { type: 'button', onclick: () => U.keyDialog() }, 'ショートカットキー'), el('button', { type: 'button', className: 'danger', onclick: async () => { if (await U.confirm('初期の並びに戻す', 'ツールの並び、円形メニュー、バーの位置を最初の状態に戻します。お気に入りと色の設定は残ります。', '戻す')) { S.layout = defLayout(S.presets); S.radial = [...RADIAL]; S.ui = structuredClone(UIDEF); S.size = 'm'; S.barMin = false; U.app.saveSet(); this.apply(); U.toolChanged(); fill(); rad(); sz(); } } }, '初期の並びに戻す'))));
+      el('p', {}, 'ドラッグで並べ替え。タップすると、上と下の間で移動します。'), el('h3', {}, 'バーに出すツール'), A, el('h3', {}, 'しまってあるツール'), B, el('h3', {}, 'ボタンの大きさ'), chips,
+      el('div', { className: 'chips', style: 'margin-top:18px' }, el('button', { type: 'button', onclick: () => U.keyDialog() }, 'ショートカットキー'), el('button', { type: 'button', className: 'danger', onclick: async () => { if (await U.confirm('初期の並びに戻す', 'ツールの並びとバーの位置を最初の状態に戻します。お気に入りと色の設定は残ります。', '戻す')) { S.layout = defLayout(S.presets); S.ui = structuredClone(UIDEF); S.size = 'm'; S.barMin = false; U.app.saveSet(); this.apply(); U.toolChanged(); fill(); sz(); } } }, '初期の並びに戻す'))));
   }
   sortable(root, A, B, save) {
     let d = null; const flip = (t) => { const id = t.dataset.id; if (t.parentElement === A) t.remove(); else if (id === 'sep') A.append(t.cloneNode(true)); else A.append(t); save(); };
