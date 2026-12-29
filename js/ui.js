@@ -6,6 +6,7 @@ import { POLY } from './tools.js';
 import { Bars, RADIAL } from './bars.js';
 import { tr, raw, use, lang, locale, pick } from './i18n.js';
 import { NEWS, HELP, TOOLH } from './help.js';
+import { fig, sampleFig, mapFig, MAPN } from './figs.js';
 import { SAMPLE_VI } from './checks.js';
 const $ = (s) => document.querySelector(s);
 export function el(tag, props = {}, ...kids) { const e = document.createElement(tag); for (let [k, v] of Object.entries(props)) { if (v == null) continue; if (k === 'title' || k === 'aria-label' || k === 'placeholder') v = tr(v); if (k === 'html') e.innerHTML = v; else if (k === 'style') e.style.cssText = v; else if (k.startsWith('on')) e[k] = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null).map((x) => (x instanceof Node ? x : tr(x)))); return e; }
@@ -180,11 +181,16 @@ export class UI {
     $('#lang').replaceChildren(this.langChips((l) => this.setLang(l))); $('#ver').textContent = tr(`版 ${NEWS[0].v}`); const S0 = this.set; if (lang() === 'vi' && !S0.viList) { S0.viList = true; S0.checks.push({ id: S.uid(), ...SAMPLE_VI }); this.app.saveSet(); }
   }
   setLang(l) { this.t.closeEditor(); this.set.lang = l; use(l); this.app.saveSet(); this.closePopups(); if (!$('#cust').hidden) this.bars.closeCust?.(); this.bars.grips(); $('#hist').replaceChildren(); this.top(); this.langSet(); this.app.recent(); if (this.m.doc) { this.toolChanged(); this.status(); if (!$('#panel').hidden) this.openPanel(this.tab); this.v.draw(); } }
-  guide(tab) { // 内容は help.js と今のツール・キー設定から作るので、アプリの更新に合わせて変わる
-    const box = el('div', { className: 'gd' }), T = [['help', '使い方'], ['news', '更新履歴']], head = el('div', { className: 'chips' }), draw = () => {
-      head.replaceChildren(...T.map(([k, l]) => el('button', { type: 'button', className: tab === k ? 'on' : '', onclick: () => { tab = k; draw(); box.scrollTop = 0; } }, l))); const dl = (l) => el('dl', { className: 'help' }, l.flatMap(([a, b]) => [el('dt', {}, raw(a)), el('dd', {}, raw(b))])), by = Object.fromEntries(Object.entries(this.set.keys).map(([k, t]) => [t, k.toUpperCase()]));
-      box.replaceChildren(...(tab === 'news' ? NEWS.flatMap((n, i) => [el('h3', {}, `版 ${n.v}`, el('small', {}, raw(new Date(n.d + 'T00:00').toLocaleDateString(locale())))), el('ul', {}, pick(n.ja, n.vi).map((x) => el('li', {}, raw(x))))])
-        : [...HELP.flatMap((h) => [el('h3', {}, raw(pick(...h.t))), dl(h.l.map((r) => pick(r.slice(0, 2), r.slice(2))))]), el('h3', {}, 'ツールの説明'), ...Object.keys(TOOLN).filter((t) => TOOLH[t]).map((t) => el('div', { className: 'tl' }, el('i', { html: icon(t) }), el('div', {}, el('b', {}, TOOLN[t]), by[t] ? el('small', {}, `キー: ${by[t]}`) : null, el('p', {}, raw(pick(...TOOLH[t])))))) ]));
+  guide(tab) { // 内容は help.js、図は figs.js、キーは今の設定から作るので、アプリの更新に合わせて変わる
+    const box = el('div', { className: 'gd' }), TB = [['help', '使い方'], ['news', '更新履歴']], head = el('div', { className: 'chips' }), by = Object.fromEntries(Object.entries(this.set.keys).map(([k, t]) => [t, k.toUpperCase()]));
+    const card = (k, t, d) => el('div', { className: 'gc' }, el('div', { html: fig(k) }), t ? el('b', {}, raw(t)) : null, el('p', {}, raw(d)));
+    const tool = (t) => el('div', { className: 'tl' }, el('div', { html: sampleFig(t) }), el('div', {}, el('i', { html: icon(t) }), el('b', {}, TOOLN[t])), by[t] ? el('small', {}, `キー: ${by[t]}`) : null, el('p', {}, raw(pick(...TOOLH[t]))));
+    const help = () => {
+      const inG = new Set(Object.values(GROUPS).flat()), sets = [['よく使う道具', Object.keys(TOOLH).filter((t) => !inG.has(t))], ...Object.entries(GROUPS).map(([g, l]) => [GN[g], l.filter((t) => TOOLH[t])])];
+      const secs = [['画面の見方', [el('div', { className: 'gm' }, el('div', { html: mapFig() }), el('ol', {}, MAPN.map((x) => el('li', {}, raw(pick(...x))))))]], ...HELP.map((h) => [raw(pick(...h.t)), [el('div', { className: 'gg' }, h.l.map((r) => card(r[4], ...pick(r.slice(0, 2), r.slice(2, 4)))))]]), ['ツールの説明', sets.flatMap(([n, l]) => [el('h4', {}, n), el('div', { className: 'gt' }, l.map(tool))])]].map(([t, b]) => ({ t, h: el('h3', { tabIndex: -1 }, t), b }));
+      return [el('div', { className: 'gi' }, secs.map((s) => el('button', { type: 'button', onclick: () => { box.scrollTop += s.h.getBoundingClientRect().top - box.getBoundingClientRect().top - 6; s.h.focus({ preventScroll: true }); } }, s.t))), ...secs.flatMap((s) => [s.h, ...s.b])];
+    }, news = () => NEWS.map((n, i) => el('section', { className: 'gn' }, el('h3', {}, `版 ${n.v}`, el('small', {}, raw(new Date(n.d + 'T00:00').toLocaleDateString(locale()))), i ? null : el('em', {}, '最新')), el('div', { className: 'gg' }, pick(n.ja, n.vi).map((x, k) => card(n.f[k], '', x)))));
+    const draw = () => { head.replaceChildren(...TB.map(([k, l]) => el('button', { type: 'button', className: tab === k ? 'on' : '', onclick: () => { tab = k; draw(); } }, l))); box.replaceChildren(...(tab === 'news' ? news() : help())); box.scrollTop = 0;
     }; draw();
     return this.dialog(`図面マークアップ ${NEWS[0].v}`, [el('div', { className: 'gh' }, head, this.langChips((l, e) => { e.target.closest('dialog').querySelector('.bt button').click(); setTimeout(() => { this.setLang(l); this.guide(tab); }, 30); })), box], [['閉じる', true, 'primary']]);
   }
