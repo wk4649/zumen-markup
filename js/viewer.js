@@ -1,6 +1,6 @@
 // 表示: 画面サイズのcanvasに、低解像度の全体画像+見えている範囲だけの高解像度画像+書き込みを重ねる。
 import * as G from './geom.js';
-import { shape, paint } from './shapes.js';
+import { shape, paint, gridPrims } from './shapes.js';
 import { dispSize } from './model.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 const V = new URL('../vendor/pdfjs/', import.meta.url).href;
@@ -83,12 +83,13 @@ export class Viewer {
       const b = this.base.get(this.key(p)); if (b) { b.t = performance.now(); c.drawImage(b.c, x, y, r.w * z, r.h * z); }
       const t = this.detail.get(p.id); if (t && t.key === this.key(p) && t.s > (b ? b.s : 0) && z * d > (b ? b.s : 0) * .9) c.drawImage(t.c, x + t.x * z, y + t.y * z, t.w * z, t.h * z);
       if (!b && p.src) { c.fillStyle = '#8a93a3'; c.font = '14px sans-serif'; c.textAlign = 'center'; c.fillText(this.failed.has(this.key(p)) ? 'このページは表示できません' : '読み込み中…', x + r.w * z / 2, y + r.h * z / 2); }
-      const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D);
+      const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D); this.lines(c, p);
       for (const k of this.marks) if (k.pid === p.id) { c.fillStyle = k.on ? 'rgba(255,120,0,.5)' : 'rgba(255,215,0,.42)'; c.beginPath(); k.q.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.fill(); }
       for (const a of p.annots) { if (a.id === this.hidden) continue; const s = shape(a, p.mmpp); if (G.boxHit(s.box, vb)) paint(c, s.prims, (i) => this.image(i)); }
       c.restore();
     }
   }
+  lines(c, p) { const k = this.grid || (!p.src && p.bg); if (!k) return; const P = gridPrims(k, p.w, p.h); c.globalCompositeOperation = 'multiply'; paint(c, this.v.z < .35 && P.length > 2 ? P.slice(1) : P); c.globalCompositeOperation = 'source-over'; }
   clearLive() { this.lctx.setTransform(1, 0, 0, 1, 0, 0); this.lctx.clearRect(0, 0, this.live.width, this.live.height); }
   livePage(p, prims) { const M = G.mul([this.dpr, 0, 0, this.dpr, 0, 0], this.mat(p)); this.lctx.setTransform(...M); paint(this.lctx, prims, (i) => this.image(i)); }
   key(p) { return `${p.src}/${p.idx}/${p.rot}`; }
@@ -126,7 +127,7 @@ export class Viewer {
     if (b) { c = mkCanvas(w, dh * s); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b.c, 0, 0, c.width, c.height); }
     else if (p.src && this.docs[p.src]) { const pg = await this.docs[p.src].getPage(p.idx + 1), rotation = (p.R + p.rot) % 360, k = dw / pg.getViewport({ scale: 1, rotation }).width; c = mkCanvas(w, dh * s); await pg.render({ canvas: c, viewport: pg.getViewport({ scale: s * k, rotation }), background: '#ffffff' }).promise; }
     else { c = mkCanvas(w, dh * s); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
-    if (withAnnots) { const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, 0, 0], G.rotMat(p.rot, p.w, p.h))); for (const a of p.annots) paint(x, shape(a, p.mmpp).prims, (i) => this.image(i)); }
+    if (withAnnots) { const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, 0, 0], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) paint(x, gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) paint(x, shape(a, p.mmpp).prims, (i) => this.image(i)); }
     return c;
   }
 }

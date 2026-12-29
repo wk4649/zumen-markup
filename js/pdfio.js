@@ -1,10 +1,11 @@
 // PDFの読込(自アプリの書き込みを復元)と書き出し(標準注釈として保存)。pdf-lib使用。
 import * as G from './geom.js';
-import { shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, textW, fitText } from './shapes.js';
+import { shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, gridPrims, ITAL, BOLD } from './shapes.js';
 import { mkPage, pageMatrix } from './model.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
-const DATA = 'ZMKData', SCALE = 'ZMKScale';
+const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark';
+const LEN = { none: 'None', arrow: 'ClosedArrow', open: 'OpenArrow', dot: 'Circle', circle: 'Circle', square: 'Square', diamond: 'Diamond', slash: 'Slash', bar: 'Butt' };
 const f = (v) => { const s = (Math.abs(v) < 1e-6 ? 0 : v).toFixed(3); return s.includes('.') ? s.replace(/\.?0+$/, '') : s; };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const hex = (h) => rgb(h).map(f).join(' ');
@@ -28,11 +29,11 @@ const strOf = (d, k) => { const v = d.lookup(N(k)); return v && v.decodeText ? v
 // 戻り値 {bytes, pages, assets, foreign}。自アプリの注釈は取り除いて書き込みデータへ戻す
 export async function importPdf(bytes, srcId, convert = false) {
   const pdf = await parse(bytes), { PDFArray, PDFDict, PDFRawStream, PDFNumber, PDFRef } = L(), assets = {}, pages = []; let removed = 0, foreign = 0;
-  const assetKeys = new Map();
+  const assetKeys = new Map(); let touched = dropOutline(pdf);
   pdf.getPages().forEach((pg, idx) => {
     const view = viewOf(pg), R = normR(pg.getRotation().angle), wh = [view[2] - view[0], view[3] - view[1]]; if (R % 180) wh.reverse();
     const page = mkPage({ src: srcId, idx, view, R, w: wh[0], h: wh[1] }), toBase = G.inv(pageMatrix(page));
-    const sc = pg.node.lookup(N(SCALE)); if (sc instanceof PDFNumber && sc.asNumber() > 0) page.mmpp = sc.asNumber();
+    const sc = pg.node.lookup(N(SCALE)); if (sc instanceof PDFNumber && sc.asNumber() > 0) page.mmpp = sc.asNumber(); const mk = strOf(pg.node, MARK); if (mk) page.mark = mk;
     let arr; try { arr = pg.node.lookupMaybe(N('Annots'), PDFArray); } catch { arr = null; }
     if (arr) {
       const keep = [], drop = new Set(), gone = [];
@@ -50,8 +51,23 @@ export async function importPdf(bytes, srcId, convert = false) {
     pages.push(page);
   });
   if (!pages.length) throw new Error('ページがありません');
-  if (removed) sweep(pdf.context);
-  return { bytes: removed ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, converted: removed };
+  for (const p of pages) for (const a of p.annots) if (a.type === 'link' && /^#\d+$/.test(a.to || '')) a.to = pages[+a.to.slice(1)]?.id; // ページ番号→ページ
+  touched ||= removed > 0; if (touched) sweep(pdf.context);
+  return { bytes: touched ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, converted: removed };
+}
+// 自アプリが足したしおりを外す(書き出し時に作り直すため)
+function dropOutline(pdf) {
+  const { PDFDict } = L(); try {
+    const root = pdf.catalog.lookup(N('Outlines')); if (!(root instanceof PDFDict)) return false; let r = root.get(N('First')), n = 0; const keep = [];
+    while (r && n++ < 5000) { const d = pdf.context.lookup(r); if (!(d instanceof PDFDict)) return false; if (!d.has(N('ZMKOwn'))) keep.push([r, d]); r = d.get(N('Next')); }
+    if (keep.length === n) return false; if (!keep.length) { pdf.catalog.delete(N('Outlines')); return true; }
+    keep.forEach(([, d], i) => { i ? d.set(N('Prev'), keep[i - 1][0]) : d.delete(N('Prev')); i < keep.length - 1 ? d.set(N('Next'), keep[i + 1][0]) : d.delete(N('Next')); }); root.set(N('First'), keep[0][0]); root.set(N('Last'), keep.at(-1)[0]); root.set(N('Count'), pdf.context.obj(keep.length)); return true;
+  } catch { return false; }
+}
+function addOutline(pdf, marks) { // marks: [{title, ref}]
+  const { PDFDict, PDFHexString } = L(), ctx = pdf.context; let root = pdf.catalog.lookup(N('Outlines')), rr = pdf.catalog.get(N('Outlines')); if (!(root instanceof PDFDict)) { root = ctx.obj({ Type: 'Outlines' }); rr = ctx.register(root); pdf.catalog.set(N('Outlines'), rr); }
+  let prev = root.get(N('Last')); for (const m of marks) { const d = ctx.obj({ Parent: rr, Dest: [m.ref, 'Fit'], ZMKOwn: true }), r = ctx.register(d); d.set(N('Title'), PDFHexString.fromText(m.title)); if (prev) { d.set(N('Prev'), prev); ctx.lookup(prev).set(N('Next'), r); } else root.set(N('First'), r); root.set(N('Last'), r); prev = r; }
+  const c = root.lookup(N('Count')); root.set(N('Count'), ctx.obj(Math.max(0, c?.asNumber?.() || 0) + marks.length));
 }
 // どこからも参照されない実体を消し、保存のたびに肥大化しないようにする
 function sweep(ctx) {
@@ -69,8 +85,8 @@ function readOwn(d, page, toBase, assets, keys, pdf) {
     const o = JSON.parse(utf8d.decode(L().decodePDFRawStream(s).decode())), r = rectOf(d);
     if (!r || o.rect.some((v, i) => Math.abs(v - r[i]) > .6) || (o.contents || '') !== strOf(d, 'Contents')) return null; // 他ソフトで変更済み
     let a = sanitize(o.a); if (!a) return null;
-    if (a.type === 'image') {
-      const ref = String(d.get(N('ZMKImage'))); if (!keys.has(ref)) { const im = d.lookup(N('ZMKImage')); if (!(im instanceof L().PDFRawStream)) return null; const u = utf8d.decode(L().decodePDFRawStream(im).decode()); if (!/^data:image\/(png|jpeg);base64,/.test(u)) return null; const id = uid(); assets[id] = u; keys.set(ref, id); }
+    if (a.type === 'image' || a.type === 'audio') {
+      const ref = String(d.get(N('ZMKImage'))); if (!keys.has(ref)) { const im = d.lookup(N('ZMKImage')); if (!(im instanceof L().PDFRawStream)) return null; const u = utf8d.decode(L().decodePDFRawStream(im).decode()); if (!(a.type === 'audio' ? /^data:audio\/[\w.+-]+(;[\w=.,"+-]+)*;base64,/ : /^data:image\/(png|jpeg);base64,/).test(u)) return null; const id = uid(); assets[id] = u; keys.set(ref, id); }
       a.asset = keys.get(ref);
     }
     if (o.R !== page.R || o.view.some((v, i) => Math.abs(v - page.view[i]) > .01)) a = moveBy(a, G.mul(toBase, G.baseToPdf(o.view, o.R)));
@@ -99,7 +115,8 @@ function readForeign(d, m) { // 他ソフトの注釈 → 編集可能な書き�
 
 // ---- 書き出し ----
 // doc: {pages, sources, assets}, getBytes(srcId) → Uint8Array
-export async function exportPdf(doc, getBytes, author = '') {
+// flat: 書き込みを図面に焼き込む(注釈として残さない)
+export async function exportPdf(doc, getBytes, author = '', flat = false) {
   const { PDFDocument, PDFName, degrees, PDFArray } = L(), loaded = {};
   for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) loaded[s] = await parse(await getBytes(s));
   const srcs = Object.keys(loaded); let pdf, targets;
@@ -110,46 +127,51 @@ export async function exportPdf(doc, getBytes, author = '') {
     targets = doc.pages.map((p) => (p.src ? pdf.addPage(got[p.id]) : pdf.addPage([p.w, p.h])));
   }
   const ctx = pdf.context, R = {}; // 共有リソース
-  const font = (k) => (R[k] ||= k === 'Hv' ? ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' })) : ctx.register(ctx.obj({
-    Type: 'Font', Subtype: 'Type0', BaseFont: 'HeiseiKakuGo-W5-UniJIS-UCS2-H', Encoding: 'UniJIS-UCS2-H',
-    DescendantFonts: [ctx.register(ctx.obj({ Type: 'Font', Subtype: 'CIDFontType0', BaseFont: 'HeiseiKakuGo-W5', CIDSystemInfo: { Registry: L().PDFString.of('Adobe'), Ordering: L().PDFString.of('Japan1'), Supplement: 2 }, DW: 1000, W: [231, 632, 500],
-      FontDescriptor: ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: 'HeiseiKakuGo-W5', Flags: 4, FontBBox: [-92, -250, 1010, 922], ItalicAngle: 0, Ascent: 752, Descent: -221, CapHeight: 737, StemV: 114 })) }))] })));
+  const font = (k) => (R[k] ||= k === 'Hv' || k === 'Tm' ? ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: k === 'Tm' ? 'Times-Roman' : 'Helvetica', Encoding: 'WinAnsiEncoding' })) : ctx.register(ctx.obj({
+    Type: 'Font', Subtype: 'Type0', BaseFont: (k === 'Mn' ? 'HeiseiMin-W3' : 'HeiseiKakuGo-W5') + '-UniJIS-UCS2-H', Encoding: 'UniJIS-UCS2-H',
+    DescendantFonts: [ctx.register(ctx.obj({ Type: 'Font', Subtype: 'CIDFontType0', BaseFont: k === 'Mn' ? 'HeiseiMin-W3' : 'HeiseiKakuGo-W5', CIDSystemInfo: { Registry: L().PDFString.of('Adobe'), Ordering: L().PDFString.of('Japan1'), Supplement: 2 }, DW: 1000, W: [231, 632, 500],
+      FontDescriptor: ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: k === 'Mn' ? 'HeiseiMin-W3' : 'HeiseiKakuGo-W5', Flags: k === 'Mn' ? 6 : 4, FontBBox: [-92, -250, 1010, 922], ItalicAngle: 0, Ascent: 752, Descent: -221, CapHeight: 737, StemV: 114 })) }))] })));
   const gs = (op, mul) => { const k = `G${Math.round(op * 100)}${mul ? 'm' : ''}`; R[k] ||= ctx.register(ctx.obj({ Type: 'ExtGState', ca: op, CA: op, BM: mul ? 'Multiply' : 'Normal' })); return k; };
-  const imgs = {}, imgData = {};
-  for (const id of new Set(doc.pages.flatMap((p) => p.annots.filter((a) => a.type === 'image').map((a) => a.asset)))) { const u = doc.assets[id]; if (!u) continue; imgs[id] = (u.startsWith('data:image/png') ? await pdf.embedPng(u) : await pdf.embedJpg(u)).ref; imgData[id] = ctx.register(ctx.flateStream(utf8.encode(u))); }
+  const imgs = {}, imgData = {}, audio = {};
+  for (const id of new Set(doc.pages.flatMap((p) => p.annots.filter((a) => a.type === 'image' || a.type === 'audio').map((a) => a.asset)))) { const u = doc.assets[id]; if (!u) continue; if (u.startsWith('data:audio')) { imgData[id] = ctx.register(ctx.flateStream(utf8.encode(u))); const b = Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), (c) => c.charCodeAt(0)), mime = /^data:([\w/.+-]+)/.exec(u)[1], ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : 'webm'; audio[id] = ctx.register(ctx.obj({ Type: 'Filespec', F: L().PDFString.of('voice.' + ext), EF: { F: ctx.register(ctx.stream(b, { Type: 'EmbeddedFile', Subtype: mime })) } })); continue; } imgs[id] = (u.startsWith('data:image/png') ? await pdf.embedPng(u) : await pdf.embedJpg(u)).ref; imgData[id] = ctx.register(ctx.flateStream(utf8.encode(u))); }
   const text = (s) => L().PDFHexString.fromText(s), now = L().PDFString.fromDate(new Date());
+  const form = (prims, M, rect) => { const used = { Font: {}, ExtGState: {}, XObject: {} }, stream = prims.map((q) => content(q, M, used, font, gs, imgs)).join('\n'), res = {}; for (const k in used) if (Object.keys(used[k]).length) { res[k] = {}; for (const n in used[k]) res[k][n] = used[k][n] === true ? R[n] : used[k][n]; } return ctx.register(ctx.flateStream(stream, { Type: 'XObject', Subtype: 'Form', FormType: 1, BBox: rect, Resources: res, Group: { S: 'Transparency', Type: 'Group' } })); };
+  const burn = (pg, ref) => { const n = pg.node.newXObject('Zm', ref); pg.pushOperators(L().pushGraphicsState(), L().drawObject(n), L().popGraphicsState()); };
   doc.pages.forEach((p, i) => {
     const pg = targets[i], M = pageMatrix(p); if (p.rot || p.src) pg.setRotation(degrees((p.R + p.rot) % 360));
-    if (p.mmpp) pg.node.set(N(SCALE), ctx.obj(p.mmpp)); else pg.node.delete(N(SCALE));
+    if (p.mmpp) pg.node.set(N(SCALE), ctx.obj(p.mmpp)); else pg.node.delete(N(SCALE)); if (p.mark) pg.node.set(N(MARK), text(p.mark)); else pg.node.delete(N(MARK));
+    if (p.bg && !p.src) burn(pg, form(gridPrims(p.bg, p.w, p.h), M, [0, 0, p.w, p.h]));
     if (!p.annots.length) return;
+    if (flat) { for (const a of p.annots) if (a.type !== 'link' && a.type !== 'audio') { const { prims, box } = shape(a, p.mmpp); burn(pg, form(prims, M, G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1))); } if (!p.annots.some((a) => a.type === 'link')) return; }
     let arr = pg.node.lookupMaybe(N('Annots'), PDFArray); arr = arr ? ctx.obj(arr.asArray().slice()) : ctx.obj([]); pg.node.set(N('Annots'), arr);
     for (const a of p.annots) {
-      const { prims, box } = shape(a, p.mmpp), used = { Font: {}, ExtGState: {}, XObject: {} };
-      const stream = prims.map((q) => content(q, M, used, font, gs, imgs)).join('\n'), rect = G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1);
-      const res = {}; for (const k in used) if (Object.keys(used[k]).length) { res[k] = {}; for (const n in used[k]) res[k][n] = used[k][n] === true ? R[n] : used[k][n]; }
-      const ap = ctx.register(ctx.flateStream(stream, { Type: 'XObject', Subtype: 'Form', FormType: 1, BBox: rect, Resources: res, Group: { S: 'Transparency', Type: 'Group' } }));
-      const std = standard(a, p, M, rect), contents = std.contents || '', { asset, ...save } = a;
+      if (flat && a.type !== 'link') continue;
+      const { prims, box } = shape(a, p.mmpp), rect = G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1), ap = form(prims, M, rect);
+      const std = standard(a, p, M, rect), contents = std.contents || a.memo || '', { asset, ...save } = a; if (a.type === 'link' && a.to) { const n = doc.pages.findIndex((q) => q.id === a.to); if (n < 0) continue; save.to = '#' + n; std.dict.Dest = [targets[n].ref, 'Fit']; }
       const data = ctx.register(ctx.flateStream(utf8.encode(JSON.stringify({ v: 1, R: p.R, view: p.view, rect, contents, a: save }, (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))));
-      const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict });
+      const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
       d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (author) d.set(N('T'), text(author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
-      d.set(N(DATA), data); if (a.type === 'image' && imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
+      d.set(N(DATA), data); if (imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
       arr.push(ctx.register(d));
     }
   });
+  const marks = doc.pages.flatMap((p, i) => (p.mark ? [{ title: p.mark, ref: targets[i].ref }] : [])); if (marks.length) addOutline(pdf, marks);
   return pdf.save({ updateFieldAppearances: false });
 }
 function content(q, M, used, font, gs, imgs) {
   const o = ['q'], g = (op, m) => { const k = gs(op, m); used.ExtGState[k] = true; o.push(`/${k} gs`); }, P = (x, y) => G.apply(M, [x, y]).map(f).join(' ');
+  const D = (l) => l.map((s) => (s[0] === 'Z' ? 'h' : s[0] === 'C' ? `${P(s[1], s[2])} ${P(s[3], s[4])} ${P(s[5], s[6])} c` : `${P(s[1], s[2])} ${s[0] === 'M' ? 'm' : 'l'}`)).join('\n');
+  if (q.clip) o.push(D(q.clip), 'W n');
   if (q.d) {
-    const d = q.d.map((s) => (s[0] === 'Z' ? 'h' : s[0] === 'C' ? `${P(s[1], s[2])} ${P(s[3], s[4])} ${P(s[5], s[6])} c` : `${P(s[1], s[2])} ${s[0] === 'M' ? 'm' : 'l'}`)).join('\n');
+    const d = D(q.d);
     if (q.fill) { g((q.op ?? 1) * (q.fop ?? 1), q.mul); o.push(`${hex(q.fill)} rg`, d, 'f'); }
     if (q.stroke) { g(q.op ?? 1, q.mul); o.push(`${hex(q.stroke)} RG ${f(q.width)} w 1 j ${q.cap ? 1 : 0} J [${(q.dash || []).map(f).join(' ')}] 0 d`, d, 'S'); }
   } else if (q.text != null) {
-    const c = Math.cos(q.angle || 0), s = Math.sin(q.angle || 0); g(q.op ?? 1); o.push(`${hex(q.color)} rg`, 'BT'); let x = 0;
+    const c = Math.cos(q.angle || 0), s = Math.sin(q.angle || 0); g(q.op ?? 1); o.push(`${hex(q.color)} rg`, ...(q.bold ? [`${hex(q.color)} RG ${f(BOLD * q.size)} w 1 j [] 0 d`] : []), 'BT', ...(q.bold ? ['2 Tr'] : [])); let x = 0;
     for (const r of runs(q.text)) {
-      const k = r.latin ? 'Hv' : 'Jp', m = G.mul(M, G.mul([c, s, -s, c, q.x, q.y], [1, 0, 0, -1, x, 0])); font(k); used.Font[k] = true;
+      const mi = q.font === 'mincho', k = r.latin ? (mi ? 'Tm' : 'Hv') : mi ? 'Mn' : 'Jp', m = G.mul(M, G.mul([c, s, -s, c, q.x, q.y], G.mul([1, 0, q.italic ? -ITAL : 0, 1, 0, 0], [1, 0, 0, -1, x, 0]))); font(k); used.Font[k] = true;
       let h = ''; for (let i = 0; i < r.s.length; i++) h += r.s.charCodeAt(i).toString(16).padStart(r.latin ? 2 : 4, '0');
-      o.push(`/${k} ${f(q.size)} Tf ${m.map(f).join(' ')} Tm <${h}> Tj`); for (const ch of r.s) x += charW(ch) * q.size;
+      o.push(`/${k} ${f(q.size)} Tf ${m.map(f).join(' ')} Tm <${h}> Tj`); for (const ch of r.s) x += charW(ch, q.font) * q.size;
     }
     o.push('ET');
   } else if (imgs[q.img]) { g(q.op ?? 1); const k = 'Im'; used.XObject[k] = imgs[q.img]; o.push(`${G.mul(M, G.mul(q.m, [1, 0, 0, -1, 0, 1])).map(f).join(' ')} cm /${k} Do`); }
@@ -159,8 +181,11 @@ function standard(a, p, M, rect) { // PDF標準の注釈種別と属性
   const at = (q) => G.apply(M, q), flat = (l) => l.flatMap((q) => at(q)).map((v) => Math.round(v * 1000) / 1000), C = rgb(a.color || '#000000'), BS = { W: a.width || 1, S: a.dash ? 'D' : 'S' }, IC = a.fill ? { IC: rgb(a.fill) } : {}, BE = a.cloud ? { BE: { S: 'C', I: 1 } } : {}, st = (Subtype, o, x) => ({ dict: { Subtype, C, BS, ...o }, ...x });
   switch (a.type) {
     case 'ink': return st('Ink', { InkList: [flat(a.pts)] });
-    case 'line': return st('Line', { L: flat(a.pts), LE: [a.arrow & 2 ? 'ClosedArrow' : 'None', a.arrow & 1 ? 'ClosedArrow' : 'None'] });
-    case 'polyline': return st('PolyLine', { Vertices: flat(a.pts) });
+    case 'line': return st('Line', { L: flat(a.pts), LE: endsOf(a).map((e) => LEN[e]) });
+    case 'polyline': return st('PolyLine', { Vertices: flat(a.pts), LE: endsOf(a).map((e) => LEN[e]) });
+    case 'tmark': { const q = []; for (let i = 0; i + 3 < a.pts.length; i += 4) { const [bl, br, tr, tl] = a.pts.slice(i, i + 4); q.push(tl, tr, bl, br); } return { dict: { Subtype: { hl: 'Highlight', ul: 'Underline', sq: 'Squiggly', st: 'StrikeOut' }[a.mk], C, QuadPoints: flat(q) } }; }
+    case 'link': return { dict: { Subtype: 'Link', C, Border: [0, 0, 1], H: 'I' } };
+    case 'audio': return { dict: { Subtype: 'FileAttachment', C, Name: 'Paperclip' }, contents: a.text || '音声メモ' };
     case 'polygon': return st('Polygon', { Vertices: flat(a.pts), ...IC, ...BE });
     case 'rect': return a.angle ? st('Polygon', { Vertices: flat(boxPts(a)), ...IC, ...BE }) : st('Square', { ...IC, ...BE });
     case 'ellipse': return st('Circle', IC);

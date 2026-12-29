@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1d2b3f">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta name="description" content="PDF図面への書き込み・計測アプリ">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="図面マークアップ"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -22,11 +22,11 @@
 <section id="editor" hidden>
   <header id="top"></header>
   <nav id="rail" aria-label="ツール"></nav>
-  <div id="stage"><canvas id="main"></canvas><canvas id="live" aria-label="図面"></canvas><div id="polybar" hidden></div></div>
+  <div id="stage"><canvas id="main"></canvas><canvas id="live" aria-label="図面"></canvas><div id="polybar" hidden></div><div id="ruler" hidden></div></div>
   <div id="bar" role="toolbar" aria-label="線と色の設定"></div>
   <aside id="panel" hidden></aside>
 </section>
-<div id="pop" hidden></div><div id="radial" hidden></div><div id="toast" role="status" hidden></div><div id="busy" hidden><div><i></i><span></span></div></div>
+<div id="cust" hidden></div><div id="dock" hidden></div><div id="pop" hidden></div><div id="radial" hidden></div><div id="toast" role="status" hidden></div><div id="busy" hidden><div><i></i><span></span></div></div>
 <input type="file" id="file" accept="application/pdf,.pdf" hidden><input type="file" id="img" accept="image/*" hidden>
 <script src="vendor/pdf-lib.min.js"></script><script type="module" src="js/app.js"></script>
 </body>
