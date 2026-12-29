@@ -1,5 +1,6 @@
 // 入力(ペン・指・マウス)とツールの動作
 import { pressMenu } from './press.js';
+import { Shot } from './shot.js';
 import * as G from './geom.js';
 import { tr } from './i18n.js';
 import * as S from './shapes.js';
@@ -10,7 +11,7 @@ const LINEK = ['color', 'width', 'op', 'dash', 'ends', 'hs', 'cs', 'fill', 'fop'
 
 export class Tools {
   constructor(model, view, ui, set) {
-    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = [];
+    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = []; this.shot = new Shot(this);
     const s = view.stage, on = (t, f, o) => s.addEventListener(t, f, o);
     on('pointerdown', (e) => this.down(e)); on('pointermove', (e) => this.move(e)); on('pointerup', (e) => this.up(e)); on('pointercancel', (e) => this.up(e, true)); on('pointerleave', () => { if (!this.g) { this.hover = null; this.overlay(); } });
     on('contextmenu', (e) => e.preventDefault()); for (const t of ['touchstart', 'touchmove']) on(t, (e) => { if (e.target === view.live) e.preventDefault(); }, { passive: false });
@@ -19,7 +20,7 @@ export class Tools {
   }
   pos(e) { return [e.clientX - this.v.ox, e.clientY - this.v.oy]; }
   st(t = this.tool) { return this.set.styles[t] || this.set.styles.line; }
-  use(t) { this.endPoly(true); this.closeEditor(); this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.ui.app.refer?.used(t); this.overlay(); this.ui.toolChanged(); }
+  use(t) { this.endPoly(true); this.closeEditor(); this.shot.r = null; this.v.live.style.cursor = ''; this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.ui.app.refer?.used(t); this.overlay(); this.ui.toolChanged(); }
   fingerDraws() { if (this.slide) return false; const f = this.set.finger; return f === 'on' || (f === 'auto' && !this.penSeen); }
   wheel(e) { e.preventDefault(); if (!this.m.doc) return; this.stopInertia(); const k = e.deltaMode ? 32 : 1, zoom = e.ctrlKey || e.metaKey || this.set.wheelZoom; if (zoom) this.v.zoomAt(Math.exp(-G.clamp(e.deltaY * k, -240, 240) * (e.ctrlKey && Math.abs(e.deltaY) < 30 ? .01 : .0022)), ...this.pos(e)); else if (this.v.single && !e.shiftKey && this.v.rects[this.v.cur].h * this.v.v.z <= this.v.H) { const t = performance.now(); if (t - (this.lw || 0) > 250) { this.lw = t; this.v.go(this.v.cur + Math.sign(e.deltaY)); } } else this.v.pan(-(e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : -e.deltaY * k); }
   // ---- ポインタの振り分け ----
@@ -33,14 +34,14 @@ export class Tools {
     if (touch && this.touches().length >= 2) { if (this.g && !['pinch', 'pan'].includes(this.g.k)) this.cancel(); this.startPinch(); return; }
     if (this.g) return; if (performance.now() - this.ui.pressEnd < 60 && e.button !== 2 && !this.grab(s)) { this.ptr.delete(e.pointerId); return; } // メニューを閉じるだけのタップ
     let mode = this.tool;
-    if (e.button === 1 || this.space) mode = 'hand'; else if (e.button === 2 && !pen) { this.ptr.delete(e.pointerId); pressMenu(this.ui, s); return; }
+    if (e.button === 1 || this.space) mode = 'hand'; else if (e.button === 2 && !pen) { this.ptr.delete(e.pointerId); if (this.shot.inside(s)) this.shot.copy(); else pressMenu(this.ui, s); return; }
     if (pen && (e.buttons & 32 || e.button === 5)) mode = 'eraser'; else if (pen && (e.buttons & 2 || e.button === 2)) mode = 'lasso';
-    if (touch && mode !== 'hand' && !this.fingerDraws() && !(['select', 'lasso'].includes(mode) && this.grab(s))) mode = 'hand';
-    this.begin(mode, s, e); if (e.pointerType !== 'mouse') this.armHold(s, touch);
+    if (touch && mode !== 'hand' && !this.fingerDraws() && !(['select', 'lasso'].includes(mode) && this.grab(s)) && !this.shot.hit(s, 22)) mode = 'hand';
+    this.begin(mode, s, e); if (e.pointerType !== 'mouse' || this.g?.k === 'shot') this.armHold(s, touch);
   }
   touches() { return [...this.ptr.values()].filter((p) => p.touch); }
   dropTouches() { if (this.g) { const v = this.g.v0; if (['pan', 'pinch'].includes(this.g.k) && v && performance.now() - this.g.t < 400) { Object.assign(this.v.v, v); this.v.changed(); } this.cancel(); } for (const [k, p] of this.ptr) if (p.touch) this.ptr.delete(k); }
-  armHold(s, touch) { clearTimeout(this.ht); if (this.poly && !this.g?.first) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (!this.poly) this.ui.polyBar(false); if (c) this.ui.app.checks.detail(c); else if (tap) pressMenu(this.ui, s, true); }, HOLD); }
+  armHold(s, touch) { clearTimeout(this.ht); if (this.poly && !this.g?.first) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (this.shot.inside(s)) return this.shot.copy(); if (!this.poly) this.ui.polyBar(false); if (c) this.ui.app.checks.detail(c); else if (tap) pressMenu(this.ui, s, true); }, HOLD); }
   move(e) {
     const p = this.ptr.get(e.pointerId), s = this.pos(e); if (e.pointerType === 'pen') this.lastPen = performance.now();
     if (!p) { this.hover = e.pointerType === 'touch' ? null : s; if (this.poly) this.poly.cur = this.snapPt(this.poly.p, s, e); if (this.poly || ['eraser', 'stamp'].includes(this.tool)) this.overlay(); else if (this.set.osnap && (POLY[this.tool] || SHAPES.includes(this.tool))) { const pg = this.hover && this.v.pageAt(...s); if (pg) this.osnap(pg, this.v.toPage(pg, ...s)); else this.sn = null; this.overlay(); } else this.cursor(s); return; }
@@ -54,7 +55,7 @@ export class Tools {
     if (g.k === 'pinch') { const t = this.touches(); if (t.length < 2) { this.g = null; if (t.length === 1) { const id = [...this.ptr].find(([, q]) => q.touch)[0]; this.g = { k: 'pan', id, last: t[0].s, s0: t[0].s, moved: true, tr: [], t: performance.now() }; } } return; }
     if (g.id !== e.pointerId) return; if (cancelled) return this.cancel(); this.finish(this.pos(e), e);
   }
-  cancel() { const g = this.g; this.g = null; clearTimeout(this.ht); clearTimeout(this.st2); if (g?.key && this.m.undoS.at(-1)?.key === g.key) { this.m.undo(); this.m.redoS.pop(); } if (g?.k === 'poly' && this.poly) { if (g.first) this.poly = null; else this.poly.cur = null; } this.overlay(); }
+  cancel() { const g = this.g; this.g = null; clearTimeout(this.ht); clearTimeout(this.st2); if (g?.k === 'shot' && this.shot.r) this.shot.r = { ...this.shot.r, b: g.b0 }; if (g?.key && this.m.undoS.at(-1)?.key === g.key) { this.m.undo(); this.m.redoS.pop(); } if (g?.k === 'poly' && this.poly) { if (g.first) this.poly = null; else this.poly.cur = null; } this.overlay(); }
   startPinch() { const t = this.touches(); if (t.length < 2) return; const [a, b] = t; this.g = { k: 'pinch', c: G.mid(a.s, b.s), d: G.dist(a.s, b.s) || 1, v0: { ...this.v.v }, t: performance.now(), moved: true }; }
   pinch() { const [a, b] = this.touches(), g = this.g; if (!b) return; const c = G.mid(a.s, b.s), d = G.dist(a.s, b.s) || 1; this.v.v.x += c[0] - g.c[0]; this.v.v.y += c[1] - g.c[1]; const k = d / g.d; g.c = c; g.d = d; this.v.zoomAt(k, ...c); }
   stopInertia() { cancelAnimationFrame(this.ir); }
@@ -82,6 +83,7 @@ export class Tools {
     const id = e.pointerId, base = { id, s0: s, t: performance.now(), v0: { ...this.v.v } };
     if (mode === 'hand' || mode === 'refer') { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'select' || mode === 'lasso') return this.beginSelect(mode, s, e, base);
+    const sh = mode === 'shot' && this.shot.hit(s, e.pointerType === 'mouse' ? 10 : 22); if (sh) { const p = this.shot.page(); this.g = { ...base, k: 'shot', p, h: sh.h, b0: this.shot.r.b, q0: this.v.toPage(p, ...s) }; this.overlay(); return; }
     const p = this.poly?.p || this.v.pageAt(...s); if (!p) { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'laser') { this.g = { ...base, k: 'laser' }; this.trail.push([{ s, t: performance.now() }]); this.glow(); return; }
     let q = this.v.toPage(p, ...s);
@@ -109,6 +111,7 @@ export class Tools {
       case 'erase': { const q = this.v.toPage(p, ...s), n = Math.max(1, Math.ceil(G.dist(q, g.last) / (this.eraseR() * .7))); this.erase(p, Array.from({ length: n }, (_, i) => [0, 1].map((k) => g.last[k] + (q[k] - g.last[k]) * (i + 1) / n))); g.last = q; this.overlay(); break; }
       case 'poly': if (g.moved && this.poly) { this.poly.cur = this.snapPt(p, s, e); this.overlay(); } break;
       case 'box': g.q = this.v.toPage(p, ...s); if (SHAPES.includes(g.mode)) g.q = this.osnap(p, g.q); if (e.shiftKey && SHAPES.includes(g.mode)) { const w = g.q[0] - g.q0[0], h = g.q[1] - g.q0[1], m = Math.max(Math.abs(w), Math.abs(h)); g.q = [g.q0[0] + m * Math.sign(w || 1), g.q0[1] + m * Math.sign(h || 1)]; } this.overlay(); break;
+      case 'shot': if (g.moved) this.shot.drag(g, this.v.toPage(p, ...s)); break;
       case 'marquee': g.pts.push(s); this.overlay(); break;
       case 'move': case 'scale': case 'rot': case 'vert': this.drag(s, e); break;
     }
@@ -167,8 +170,8 @@ export class Tools {
   boxUp(g, p, e) {
     const w = Math.abs(g.q[0] - g.q0[0]), h = Math.abs(g.q[1] - g.q0[1]), x = Math.min(g.q[0], g.q0[0]), y = Math.min(g.q[1], g.q0[1]), big = Math.max(w, h) * this.v.v.z > 8;
     if (g.mode === 'text') { const hit = big ? null : this.hitAt(g.s0, 2); if (hit?.a.type === 'text') this.editText(hit.p, hit.a); else this.newText(p, big ? [x, y] : g.q0, big && !p.rot ? w : 0); return; }
-    if (!big) return; const b = [x, y, x + w, y + h];
-    if (g.mode === 'shot') return this.ui.app.snapshot(p, b); if (g.mode === 'link') return this.ui.newLink(p, b, this.st('link').color);
+    if (g.mode === 'shot') return big ? this.shot.set(p, [x, y, x + w, y + h]) : this.shot.clear(); if (!big) return; const b = [x, y, x + w, y + h];
+    if (g.mode === 'link') return this.ui.newLink(p, b, this.st('link').color);
     if (g.mode.startsWith('t-')) return this.markText(p, b, g.mode.slice(2));
     if (g.mode === 'redact') { this.m.add(p.id, { id: S.uid(), type: 'rect', x, y, w, h, color: '#000000', fill: '#000000', fop: 1, width: 1, redact: true }); this.ui.toast('保存時に、下の図面ごと消去します'); return; }
     this.m.add(p.id, this.boxAnnot(g)); if (g.mode === 'm-rect') this.ui.measured(p);
@@ -245,7 +248,7 @@ export class Tools {
   }
   dbl(s) { if (!['select', 'lasso', 'hand'].includes(this.tool)) return; const h = this.hitAt(s); if (h?.a.type === 'text') this.editText(h.p, h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }
   copy() { this.clip = this.m.selected().map(({ a }) => a); this.clipAssets = { ...this.m.doc.assets }; return this.clip.length; }
-  paste(p, q) { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; this.insert(this.clip, q, p); }
+  paste(p, q) { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; if (q && this.clip.length === 1 && this.clip[0].type === 'image') { const a = this.clip[0], t = p.rot % 180, k = [t ? a.h : a.w, t ? a.w : a.h], m = [p.w, p.h]; q = q.map((v, i) => (k[i] < m[i] ? G.clamp(v, k[i] / 2, m[i] - k[i] / 2) : m[i] / 2)); } return this.insert(this.clip, q, p); }
   duplicate() { const l = this.m.selected(); if (!l.length) return; const d = 14 / Math.max(this.v.v.z, .3), n = this.m.clone(l.map((x) => x.a), (a) => ({ ...S.moveBy(a, [1, 0, 0, 1, d, d]), t: Date.now() })); this.m.add(l[0].p.id, n); this.m.select(n.map((a) => a.id)); }
   // 画面の向きを基準に、反転・整列
   units() { const g = new Map(); for (const { a, p } of this.m.selected()) { const k = a.gid || a.id, b = S.shape(a, p.mmpp).box, u = g.get(k); g.set(k, u ? { ids: [...u.ids, a.id], b: G.boxUnion(u.b, b), p } : { ids: [a.id], b, p }); } return [...g.values()]; }
@@ -271,7 +274,7 @@ export class Tools {
   closeEditor() { const E = this.ed; if (!E) return; this.ed = null; this.v.hidden = null; const { a, p, isNew, t } = E; t.remove(); window.scrollTo(0, 0); if (!a.text.trim()) { if (!isNew) this.m.remove(new Set([a.id])); } else if (isNew) this.m.add(p.id, a); else this.m.mapAnnots(new Set([a.id]), (o) => (o.text === a.text ? o : a)); this.v.draw(); }
 
   // ---- 操作中の表示 ----
-  cursor(s) { let c = ''; if (['select', 'lasso'].includes(this.tool)) { const t = this.grab(s, 10); c = !t ? '' : t.h ? (t.h.k === 'rot' ? 'grab' : t.h.k === 'vert' ? 'crosshair' : 'nwse-resize') : 'move'; } this.v.live.style.cursor = c; }
+  cursor(s) { let c = ''; if (['select', 'lasso'].includes(this.tool)) { const t = this.grab(s, 10); c = !t ? '' : t.h ? (t.h.k === 'rot' ? 'grab' : t.h.k === 'vert' ? 'crosshair' : 'nwse-resize') : 'move'; } else if (this.tool === 'shot') c = this.shot.cursor(s); this.v.live.style.cursor = c; }
   overlay() {
     const v = this.v, c = v.lctx, g = this.g; if (g?.k === 'ink') return this.liveInk(); v.clearLive(); if (!this.m.doc) return;
     const css = () => c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
@@ -284,6 +287,7 @@ export class Tools {
     if (this.tool === 'refer') this.ui.app.refer.paint(c);
     if (this.sn && v.rectOf(this.sn.p.id)) { const [x, y] = G.apply(v.mat(this.sn.p), this.sn.q); c.strokeStyle = '#0a9a3a'; c.lineWidth = 2; c.beginPath(); if (this.sn.k === 'point') c.rect(x - 6, y - 6, 12, 12); else { c.moveTo(x - 6, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6); } c.stroke(); }
     for (const l of this.trail) { const now = performance.now(); c.lineCap = 'round'; c.strokeStyle = this.st('laser').color; for (let i = 0; i < l.length; i++) { const a = l[Math.max(0, i - 1)].s, b = l[i].s; c.globalAlpha = Math.max(0, 1 - (now - l[i].t) / 900); c.lineWidth = 5; c.beginPath(); c.moveTo(...a); c.lineTo(b[0] + .01, b[1]); c.stroke(); } if (this.g?.k === 'laser' && l === this.trail.at(-1)) { c.globalAlpha = 1; this.dot(c, l.at(-1).s, 6); } c.globalAlpha = 1; }
+    this.shot.paint(c, g);
     const f = this.frame(); if (f && v.rectOf(f.p.id)?.on) { const { H, box } = this.handles(f); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.4; if (!(f.single && S.hasVerts(f.l[0].a))) { c.beginPath(); box.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); c.setLineDash(f.l.length > 1 ? [5, 3] : []); c.stroke(); c.setLineDash([]); } for (const h of H) { if (h.k === 'rot') { c.beginPath(); c.moveTo(...h.from); c.lineTo(...h.s); c.stroke(); } this.dot(c, h.s, h.k === 'rot' ? 6.5 : 5.5, h.k === 'rot'); } }
   }
   dot(c, s, r, solid) { c.beginPath(); c.arc(s[0], s[1], r, 0, 7); c.fillStyle = solid ? '#2f6fed' : '#fff'; c.fill(); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.6; c.stroke(); }
