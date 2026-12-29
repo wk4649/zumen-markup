@@ -1,4 +1,5 @@
 // 入力(ペン・指・マウス)とツールの動作
+import { pressMenu } from './press.js';
 import * as G from './geom.js';
 import { tr } from './i18n.js';
 import * as S from './shapes.js';
@@ -30,16 +31,16 @@ export class Tools {
     if (pen) { if (!this.penSeen) { this.penSeen = true; this.ui.toolChanged(); } this.penDown = true; this.lastPen = performance.now(); if ([...this.ptr.values()].some((p) => p.touch)) this.dropTouches(); }
     this.ptr.set(e.pointerId, { s, s0: s, touch, t: performance.now() });
     if (touch && this.touches().length >= 2) { if (this.g && !['pinch', 'pan'].includes(this.g.k)) this.cancel(); this.startPinch(); return; }
-    if (this.g) return;
+    if (this.g) return; if (performance.now() - this.ui.pressEnd < 60 && e.button !== 2 && !this.grab(s)) { this.ptr.delete(e.pointerId); return; } // メニューを閉じるだけのタップ
     let mode = this.tool;
-    if (e.button === 1 || this.space) mode = 'hand'; else if (e.button === 2 && !pen) { this.ui.radial(s); return; }
+    if (e.button === 1 || this.space) mode = 'hand'; else if (e.button === 2 && !pen) { this.ptr.delete(e.pointerId); pressMenu(this.ui, s); return; }
     if (pen && (e.buttons & 32 || e.button === 5)) mode = 'eraser'; else if (pen && (e.buttons & 2 || e.button === 2)) mode = 'lasso';
     if (touch && mode !== 'hand' && !this.fingerDraws() && !(['select', 'lasso'].includes(mode) && this.grab(s))) mode = 'hand';
-    this.begin(mode, s, e); if (e.pointerType !== 'mouse') this.armHold(s);
+    this.begin(mode, s, e); if (e.pointerType !== 'mouse') this.armHold(s, touch);
   }
   touches() { return [...this.ptr.values()].filter((p) => p.touch); }
   dropTouches() { if (this.g) { const v = this.g.v0; if (['pan', 'pinch'].includes(this.g.k) && v && performance.now() - this.g.t < 400) { Object.assign(this.v.v, v); this.v.changed(); } this.cancel(); } for (const [k, p] of this.ptr) if (p.touch) this.ptr.delete(k); }
-  armHold(s) { clearTimeout(this.ht); if (this.poly) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (c) this.ui.app.checks.detail(c); else if (tap) this.ui.radial(s); }, HOLD); }
+  armHold(s, touch) { clearTimeout(this.ht); if (this.poly && !this.g?.first) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (!this.poly) this.ui.polyBar(false); if (c) this.ui.app.checks.detail(c); else if (tap) pressMenu(this.ui, s, true); }, HOLD); }
   move(e) {
     const p = this.ptr.get(e.pointerId), s = this.pos(e); if (e.pointerType === 'pen') this.lastPen = performance.now();
     if (!p) { this.hover = e.pointerType === 'touch' ? null : s; if (this.poly) this.poly.cur = this.snapPt(this.poly.p, s, e); if (this.poly || ['eraser', 'stamp'].includes(this.tool)) this.overlay(); else if (this.set.osnap && (POLY[this.tool] || SHAPES.includes(this.tool))) { const pg = this.hover && this.v.pageAt(...s); if (pg) this.osnap(pg, this.v.toPage(pg, ...s)); else this.sn = null; this.overlay(); } else this.cursor(s); return; }
@@ -199,8 +200,8 @@ export class Tools {
   }
   stampAnnot(s, p, q) { const w = s.lines ? 64 : Math.max(60, S.textW(s.text, 20) + 24), h = s.lines ? 64 : 32, k = Math.max(.6, Math.min(p.w, p.h) / 842), d = new Date(), z = (n) => String(n).padStart(2, '0'); return { id: S.uid(), type: 'stamp', x: q[0] - w * k / 2, y: q[1] - h * k / 2, w: w * k, h: h * k, color: s.color, width: 1, op: 1, angle: this.up0(p), ...(s.lines ? { lines: s.lines.map((l) => l.replace('{日付}', `${String(d.getFullYear()).slice(2)}.${z(d.getMonth() + 1)}.${z(d.getDate())}`)) } : { text: s.text }) }; }
   // 登録済みの書き込み・貼り付けをページ上の点(省略時は画面中央)へ置く
-  insert(list, at) {
-    let p = this.m.pages[this.v.current()], c = [this.v.W / 2, this.v.H / 2]; if (!p || !list.length) return; p = this.v.pageAt(...c) || p; const q = at || this.v.toPage(p, ...c); q[0] = G.clamp(q[0], 0, p.w); q[1] = G.clamp(q[1], 0, p.h);
+  insert(list, at, page) {
+    let p = this.m.pages[this.v.current()], c = [this.v.W / 2, this.v.H / 2]; if (!p || !list.length) return; p = page || this.v.pageAt(...c) || p; const q = at || this.v.toPage(p, ...c); q[0] = G.clamp(q[0], 0, p.w); q[1] = G.clamp(q[1], 0, p.h);
     const b = list.map((a) => S.shape(a, 0).box).reduce(G.boxUnion), m = G.mul(G.rotAbout(q, this.up0(p)), [1, 0, 0, 1, q[0] - (b[0] + b[2]) / 2, q[1] - (b[1] + b[3]) / 2]), n = this.m.clone(list, (a) => S.moveBy(a, m)); this.m.add(p.id, n); this.use('select'); this.m.select(n.map((a) => a.id)); return n;
   }
 
@@ -237,7 +238,7 @@ export class Tools {
   }
   dbl(s) { if (!['select', 'lasso', 'hand'].includes(this.tool)) return; const h = this.hitAt(s); if (h?.a.type === 'text') this.editText(h.p, h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }
   copy() { this.clip = this.m.selected().map(({ a }) => a); this.clipAssets = { ...this.m.doc.assets }; return this.clip.length; }
-  paste() { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; this.insert(this.clip); }
+  paste(p, q) { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; this.insert(this.clip, q, p); }
   duplicate() { const l = this.m.selected(); if (!l.length) return; const d = 14 / Math.max(this.v.v.z, .3), n = this.m.clone(l.map((x) => x.a), (a) => S.moveBy(a, [1, 0, 0, 1, d, d])); this.m.add(l[0].p.id, n); this.m.select(n.map((a) => a.id)); }
   // 画面の向きを基準に、反転・整列
   units() { const g = new Map(); for (const { a, p } of this.m.selected()) { const k = a.gid || a.id, b = S.shape(a, p.mmpp).box, u = g.get(k); g.set(k, u ? { ids: [...u.ids, a.id], b: G.boxUnion(u.b, b), p } : { ids: [a.id], b, p }); } return [...g.values()]; }

@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.20', d: '2026-12-29', ja: ['指やペンの長押し(パソコンは右クリック)で、書き込みの回転・反転・複製・削除などのメニューが出ます', '何もない所の長押しでは、ページの回転や貼り付けができます。円形メニューは「ツールを選ぶ」から開きます'], vi: ['Nhấn giữ bằng ngón tay hoặc bút (máy tính: chuột phải) để mở menu xoay, lật, nhân bản, xóa ghi chú', 'Nhấn giữ chỗ trống để xoay trang hoặc dán. Mở menu tròn từ “Chọn công cụ”'], f: ['press', 'presspage'] },
   { v: '1.19', d: '2026-12-29', ja: ['「新しい版に差し替える」を追加。新しいPDFへ、前の書き込みを位置を合わせて移します', '「2画面で見る」を追加。一般図と詳細図のように、2つの図面を並べて見られます', 'ページ一覧に「図番で見る」を追加。図面番号を押すと、そのページへ飛びます', '「途中の状態」を追加。日付ごとに自動で残り、いつでも見たり戻したりできます'], vi: ['Thêm “Thay bằng bản mới”: chuyển ghi chú cũ sang PDF mới, tự căn vị trí', 'Thêm “Xem hai màn hình”: xem song song hai bản vẽ, ví dụ bản tổng thể và bản chi tiết', 'Danh sách trang có “Xem số bản vẽ”: chạm vào số để đến trang đó', 'Thêm “Các trạng thái đã lưu”: tự lưu theo ngày, xem hoặc khôi phục bất cứ lúc nào'], f: ['replace', 'split', 'number', 'history'] },
   { v: '1.18', d: '2026-12-29', ja: ['アプリの名前を「TF steelmark」に変えました。書き込みや設定はそのまま使えます'], vi: ['Đổi tên ứng dụng thành “TF steelmark”. Ghi chú và cài đặt vẫn dùng như cũ'], f: ['name'] },
   { v: '1.17', d: '2026-12-29', ja: ['最初の画面に、保存に使っている量と残りの目安を出しました。残りが少ないと赤くなって知らせます'], vi: ['Màn hình đầu hiện dung lượng đã dùng và phần còn lại (ước tính). Khi còn ít sẽ chuyển đỏ để báo'], f: ['room'] },
@@ -32,7 +33,9 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['「戻る/進む」', '直前の操作を取り消し・やり直します。これもドラッグで動かせます', '“Hoàn tác / Làm lại”', 'Hủy hoặc làm lại thao tác vừa rồi. Cũng kéo đi được', 'undo'],
     ['移動で横に払う', '前後のページへ移ります(ページの横幅が画面に収まっているとき)', 'Vuốt ngang khi di chuyển', 'Sang trang trước / sau (khi chiều ngang trang vừa màn hình)', 'swipe'],
     ['指2本', '移動と拡大・縮小', 'Hai ngón tay', 'Di chuyển và phóng to / thu nhỏ', 'pinch'],
-    ['長押し・右クリック', '円形メニューを開きます', 'Nhấn giữ / chuột phải', 'Mở menu tròn', 'hold'],
+    ['書き込みを長押し', '指やペンで約0.5秒押したままにします(パソコンは右クリック)。回転・反転・複製・メモ・削除などを選べます', 'Nhấn giữ ghi chú', 'Giữ ngón tay hoặc bút khoảng 0,5 giây (máy tính: chuột phải) để xoay, lật, nhân bản, ghi nhớ, xóa', 'press'],
+    ['何もない所を長押し', 'ページの回転、貼り付け、全体表示などを選べます', 'Nhấn giữ chỗ trống', 'Xoay trang, dán, xem toàn bộ…', 'presspage'],
+    ['円形メニュー', '長押し →「ツールを選ぶ」。「設定」で、長押しですぐ円形メニューを出す形にも変えられます', 'Menu tròn', 'Nhấn giữ → “Chọn công cụ”. Trong “Cài đặt” có thể cho menu tròn mở ngay khi nhấn giữ', 'hold'],
     ['ペンを止める', '線は直線に、囲みは円・四角に整います', 'Giữ yên bút', 'Nét thành đường thẳng, vòng kín thành tròn / chữ nhật', 'still'],
     ['ペンの消しゴム側・横ボタン', '消しゴム・囲んで選択になります', 'Đầu tẩy / nút bên của bút', 'Thành tẩy / khoanh chọn', 'penend'],
     ['連続線・面積', '点をタップし、最後の点をもう一度タップすると終わります', 'Đường gấp khúc, diện tích', 'Chạm từng điểm, chạm lại điểm cuối để kết thúc', 'tapend'],
