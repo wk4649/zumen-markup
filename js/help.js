@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [
+  { v: '1.8', d: '2026-12-29', ja: ['色・種類・ページの条件で書き込みを選び、PDFに出図できるようにしました(「…」→「条件を選んで出図」)', '修正箇所に番号を付け、場所の画像と内容の一覧を先頭に付けられるようにしました'], vi: ['Chọn ghi chú theo màu, loại, trang để xuất PDF (“…” → “Xuất bản vẽ theo điều kiện”)', 'Đánh số chỗ cần sửa và thêm danh sách có ảnh vị trí và nội dung ở đầu'] },
   { v: '1.7', d: '2026-12-29', ja: ['サイトを開いたときに、パスワードを入力するようにしました', '自分の端末では、次回からの入力を省くこともできます'], vi: ['Cần nhập mật khẩu khi mở trang', 'Trên máy của mình có thể chọn không cần nhập ở lần sau'] },
   { v: '1.6', d: '2026-12-29', ja: ['日本語とベトナム語を切り替えられるようにしました', '使い方と更新履歴をアプリの中で見られるようにしました', 'ベトナム語の文字を、図面とPDFに正しく出せるようにしました'], vi: ['Có thể chuyển giữa tiếng Nhật và tiếng Việt', 'Xem hướng dẫn và lịch sử cập nhật ngay trong ứng dụng', 'Chữ tiếng Việt hiển thị đúng trên bản vẽ và trong PDF'] },
   { v: '1.5', d: '2026-12-29', ja: ['「戻る・進む」を「移動/書く」の上に置き、どちらもドラッグで動かせるようにしました'], vi: ['Đặt nút “Hoàn tác / Làm lại” phía trên “Di chuyển / Vẽ”; cả hai đều kéo đi được'] },
@@ -36,6 +37,7 @@ export const HELP = [ // [見出し, [[項目, 説明], …]] を日本語・ベ
     ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú'],
     ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác']] },
   { t: ['保存・共有・計測', 'Lưu, chia sẻ, đo'], l: [
+    ['条件を選んで出図', '「…」から開きます。赤だけ、文字だけなどを選べます。修正箇所に番号が付き、先頭の一覧で場所と内容が分かります。近くの書き込みは1か所にまとまります', 'Xuất bản vẽ theo điều kiện', 'Mở từ “…”. Chọn chỉ màu đỏ, chỉ chữ… Chỗ cần sửa được đánh số, danh sách ở đầu cho biết vị trí và nội dung. Ghi chú gần nhau được gộp thành một chỗ'],
     ['焼き込んで書き出し', '書き込みを動かせない形のPDFにします', 'Xuất cố định', 'Tạo PDF mà ghi chú không di chuyển được'],
     ['計測', '先に縮尺を設定します。分からないときは「図面上で合わせる」で寸法の分かる線を指定', 'Đo', 'Đặt tỷ lệ trước. Nếu không rõ, chọn “Căn trên bản vẽ” và chỉ một đường đã biết kích thước'],
     ['図面の扱い', '図面はこの端末の中だけで扱い、外部へは送りません', 'Xử lý bản vẽ', 'Bản vẽ chỉ được xử lý trong máy này, không gửi ra ngoài']] },

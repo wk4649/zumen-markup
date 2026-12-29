@@ -8,7 +8,8 @@ import * as G from './geom.js';
 import * as DB from './store.js';
 import * as IO from './pdfio.js';
 import { UIDEF, RADIAL, defLayout } from './bars.js';
-import { safeUrl } from './ui.js';
+import { safeUrl, COLOR_NAMES } from './ui.js';
+import { issueDialog, makeIssue } from './issue.js';
 import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
 import { tr, raw, use, locale } from './i18n.js';
@@ -71,10 +72,10 @@ class App {
   autosave() { this.m.doc.clean = false; this.pending = true; clearTimeout(this.as); this.as = setTimeout(() => this.flush(), 700); }
   flush(force) { clearTimeout(this.as); const d = this.m.doc; if (!d || (!this.pending && !force)) return Promise.resolve(); this.pending = false; const rec = { ...d, view: { z: this.v.v.z, p: this.v.current() } }; return (this.saving = (this.saving || Promise.resolve()).then(async () => { try { await DB.putDoc(rec); } catch (e) { if (e.name === 'DataCloneError') { rec.handle = null; await DB.putDoc(rec); } else throw e; } if (this.m.doc === d && (force || !d.thumb)) { const c = await this.v.thumb(d.pages.find((p) => p.src && !p.annots.some((a) => a.type === 'check')) || d.pages[0], 320).catch(() => null); if (c && this.m.doc === d) { d.thumb = c.toDataURL('image/jpeg', .7); await DB.putDoc({ ...rec, thumb: d.thumb }); } } }).catch((e) => { console.error(e); this.pending = true; this.ui.toast('端末内に保存できません。PDFとして保存してください', '保存', () => this.save()); })); }
   // ---- 書き出し ----
-  async build({ pages, flat } = {}) {
+  async build({ pages, flat, issue } = {}) {
     this.t.endPoly(); this.t.closeEditor(); const has = (l) => l.some((p) => p.annots.some((a) => a.redact)), ids = pages?.map((p) => p.id);
     if (has(pages || this.m.pages)) { if (!await this.ui.confirm('墨消しを確定します', '黒く塗った範囲の下にある図面・文字を完全に消します。該当ページは画像に置き換わるため、そのページの文字検索はできなくなります。\nこの端末の中には元の図面が残ります。渡すときは、ここで作るPDFを使ってください。', '確定して作成', true)) { const e = new Error('中止しました'); e.name = 'AbortError'; throw e; } await this.redact(); }
-    await this.ui.busy('PDFを作成しています'); try { const d = this.m.doc; return await IO.exportPdf(ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, (s) => DB.getFile(s), this.set.author, flat); } finally { this.ui.busy(''); } }
+    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : this.m.doc; return await IO.exportPdf(ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}); } finally { this.ui.busy(''); } }
   // 墨消し: ページを画像化し、黒塗りの下を実際に消す
   async redact() {
     try {
@@ -104,8 +105,7 @@ class App {
   async pdfLink(p, q) { if (!p.src) return; try { const k = p.src + '/' + p.idx; let l = this.links.get(k); if (!l) { l = (await (await this.v.docs[p.src].getPage(p.idx + 1)).getAnnotations()).filter((a) => a.subtype === 'Link'); this.links.set(k, l); } const [x, y] = G.apply(pageMatrix(p), q), a = l.find((z) => x >= z.rect[0] && x <= z.rect[2] && y >= z.rect[1] && y <= z.rect[3]); if (!a) return; if (a.url) return this.openUrl(a.url); const i = await this.dest(p.src, a.dest); if (i >= 0) this.v.go(i); } catch (e) { console.warn(e); } }
   async outline() { if (this.olc) return this.olc; const o = []; for (const s of new Set(this.m.pages.map((p) => p.src).filter(Boolean))) { const walk = async (l, d) => { for (const x of l || []) { if (o.length > 1000) return; const i = x.dest ? await this.dest(s, x.dest).catch(() => -1) : -1; if (i >= 0) o.push({ t: x.title, i, d }); await walk(x.items, Math.min(5, d + 1)); } }; await walk(await this.v.docs[s].getOutline(), 0); } return o; }
   async snapshot(p, b) {
-    try { await this.ui.busy('画像を作っています'); const R = G.rotMat(p.rot, p.w, p.h), d = G.bboxOf(G.corners(b).map((q) => G.apply(R, q))), w = d[2] - d[0], h = d[3] - d[1], s = Math.min(6, Math.sqrt(9e6 / (w * h))); let c; if (p.src) c = await this.v.renderTo(p, s, d[0], d[1], w, h); else { c = document.createElement('canvas'); c.width = w * s; c.height = h * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
-      const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -d[0] * s, -d[1] * s], R)); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => this.v.image(i)); const bl = await new Promise((r) => c.toBlob(r, 'image/png')); this.ui.busy('');
+    try { await this.ui.busy('画像を作っています'); const R = G.rotMat(p.rot, p.w, p.h), d = G.bboxOf(G.corners(b).map((q) => G.apply(R, q))), w = d[2] - d[0], h = d[3] - d[1], s = Math.min(6, Math.sqrt(9e6 / (w * h))), c = await this.crop(p, s, d[0], d[1], w, h), bl = await new Promise((r) => c.toBlob(r, 'image/png')); this.ui.busy('');
       const r = await this.ui.dialog('範囲を画像にしました', '使い方を選んでください。', [['図面に貼り付ける', 'put', 'primary'], ...(window.ClipboardItem ? [['クリップボードへコピー', async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]); this.ui.toast('コピーしました'); return 'ok'; } catch { this.ui.toast('コピーできませんでした'); return false; } }]] : []), ['画像ファイルにする', 'file'], ['やめる', null]], true), f = new File([bl], this.m.doc.name + tr('_切り抜き.png'), { type: 'image/png' }); if (r === 'put') this.addImage(f); else if (r === 'file') this.give(f, '画像ファイル', raw(f.name));
     } catch (e) { this.ui.busy(''); console.error(e); this.ui.toast('画像にできませんでした'); }
   }
@@ -119,8 +119,13 @@ class App {
       const at = Date.now(), b = await this.build(), w = await h.createWritable(); await w.write(b); await w.close(); d.handle = h; d.stamp = (await h.getFile()).lastModified; d.owOk = true; this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('保存できませんでした', (e.message || String(e)) + '\nファイルを他のソフトで開いている場合は閉じてください。書き込みはこの端末内に残っています。', [['閉じる', true, 'primary']]); }
   }
+  async issue() { const o = await issueDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
+  async crop(p, s, x0, y0, w, h) { // ページの一部(表示座標)を書き込みごと画像にする
+    let c; if (p.src) c = await this.v.renderTo(p, s, x0, y0, w, h); else { c = document.createElement('canvas'); c.width = w * s; c.height = h * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+    const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => this.v.image(i)); return c;
+  }
   async shareDialog(o = {}) {
-    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat, f = new File([b], this.m.doc.name + (o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : '') + '.pdf', { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`)); if (r === 'ok' && !sub) this.done(at);
+    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue, f = new File([b], this.m.doc.name + (o.issue ? tr('_出図') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : '') + '.pdf', { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`)); if (r === 'ok' && !sub) this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert() {

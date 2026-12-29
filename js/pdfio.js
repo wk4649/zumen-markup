@@ -117,7 +117,7 @@ function readForeign(d, m) { // 他ソフトの注釈 → 編集可能な書き�
 // ---- 書き出し ----
 // doc: {pages, sources, assets}, getBytes(srcId) → Uint8Array
 // flat: 書き込みを図面に焼き込む(注釈として残さない)
-export async function exportPdf(doc, getBytes, author = '', flat = false) {
+export async function exportPdf(doc, getBytes, author = '', allFlat = false, { dim, dropForeign } = {}) { // dim: 図面を薄く / dropForeign: 他ソフトの注釈を外す / page.burn: そのページだけ焼き込む
   const { PDFDocument, PDFName, degrees, PDFArray } = L(), loaded = {};
   for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) loaded[s] = await parse(await getBytes(s));
   const srcs = Object.keys(loaded); let pdf, targets;
@@ -143,7 +143,9 @@ export async function exportPdf(doc, getBytes, author = '', flat = false) {
     const pg = targets[i], M = pageMatrix(p); if (p.rot || p.src) pg.setRotation(degrees((p.R + p.rot) % 360));
     if (p.mmpp) pg.node.set(N(SCALE), ctx.obj(p.mmpp)); else pg.node.delete(N(SCALE)); if (p.mark) pg.node.set(N(MARK), text(p.mark)); else pg.node.delete(N(MARK));
     if (p.bg && !p.src) burn(pg, form(gridPrims(p.bg, p.w, p.h), M, [0, 0, p.w, p.h]));
-    if (!p.annots.length) return;
+    if (dropForeign && p.src) { const l = pg.node.lookupMaybe(N('Annots'), PDFArray); if (l) { const keep = l.asArray().filter((r) => ['/Link', '/Widget'].includes(String(ctx.lookup(r)?.get?.(N('Subtype'))))); if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots')); } }
+    if (dim && p.src) burn(pg, form([{ d: [['M', 0, 0], ['L', p.w, 0], ['L', p.w, p.h], ['L', 0, p.h], ['Z']], fill: '#ffffff', op: .6 }], M, G.bboxOf(G.corners([0, 0, p.w, p.h]).map((c) => G.apply(M, c)), 1)));
+    if (!p.annots.length) return; const flat = allFlat || p.burn;
     if (flat) { for (const a of p.annots) if (a.type !== 'link' && a.type !== 'audio') { const { prims, box } = shape(a, p.mmpp); burn(pg, form(prims, M, G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1))); } if (!p.annots.some((a) => a.type === 'link')) return; }
     let arr = pg.node.lookupMaybe(N('Annots'), PDFArray); arr = arr ? ctx.obj(arr.asArray().slice()) : ctx.obj([]); pg.node.set(N('Annots'), arr);
     for (const a of p.annots) {
@@ -151,13 +153,13 @@ export async function exportPdf(doc, getBytes, author = '', flat = false) {
       const { prims, box } = shape(a, p.mmpp), rect = G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1), ap = form(prims, M, rect);
       const std = standard(a, p, M, rect), contents = std.contents || a.memo || '', { asset, ...save } = a; if (a.type === 'link' && a.to) { const n = doc.pages.findIndex((q) => q.id === a.to); if (n < 0) continue; save.to = '#' + n; std.dict.Dest = [targets[n].ref, 'Fit']; }
       const data = ctx.register(ctx.flateStream(utf8.encode(JSON.stringify({ v: 1, R: p.R, view: p.view, rect, contents, a: save }, (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))));
-      const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
+      const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { if (a.plain) d.set(N('Border'), ctx.obj([0, 0, 0])); d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
       d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (author) d.set(N('T'), text(author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
       d.set(N(DATA), data); if (imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
       arr.push(ctx.register(d));
     }
   });
-  const marks = doc.pages.flatMap((p, i) => (p.mark ? [{ title: p.mark, ref: targets[i].ref }] : [])); if (marks.length) addOutline(pdf, marks);
+  const marks = doc.pages.flatMap((p, i) => (p.mark ? [{ title: p.mark, ref: targets[i].ref }] : [])); if (marks.length) addOutline(pdf, marks); if (dropForeign) sweep(ctx);
   return pdf.save({ updateFieldAppearances: false });
 }
 function content(q, M, used, font, gs, imgs) {
