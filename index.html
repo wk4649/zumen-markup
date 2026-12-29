@@ -18,7 +18,7 @@
 <main id="home" inert>
   <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1 data-t="text">TF steelmark</h1><p data-t="text">図面のチェックと書き込み。図面はこの端末の中だけで扱います</p></div><div id="lang"></div></header>
   <p id="trial" role="note"><i aria-hidden="true">!</i><b data-t="text">ただいまテスト運用中</b></p>
-  <div class="hb"><button id="open" class="primary" data-t="text">PDFを開く</button><button id="blank" data-t="text">白紙を作る</button><button id="refsb" data-t="text">工事の資料</button><button id="cob" data-t="text">共同作業</button><button id="lists" data-t="text">チェックリスト</button><button id="design" data-t="text">デザイン</button><button id="diffb" data-t="text">既存アプリと異なる仕様</button><button id="howto" data-t="text">使い方</button><button id="news" data-t="text">更新履歴</button></div>
+  <div class="hb"><button id="open" class="primary" data-t="text">PDFを開く</button><button id="blank" data-t="text">白紙を作る</button><button id="refsb" data-t="text">工事の資料</button><button id="deskb">計算・時計</button><button id="cob" data-t="text">共同作業</button><button id="lists" data-t="text">チェックリスト</button><button id="design" data-t="text">デザイン</button><button id="diffb" data-t="text">既存アプリと異なる仕様</button><button id="howto" data-t="text">使い方</button><button id="news" data-t="text">更新履歴</button></div>
   <h2 data-t="text">最近の図面</h2><div id="recent"></div><div id="room" hidden><span></span><div aria-hidden="true"><i></i></div><small data-t="text" hidden>残りが少なくなっています。PDFで保存してから、使わない図面をごみ箱で消してください</small></div><p id="ver"></p><button id="relock" data-t="text">鍵をかける</button>
   <div id="foot"><p id="net" role="status" data-t="text" hidden>いまネットにつながっていません。書き込みは続けられ、消えません</p><details id="care"><summary><i aria-hidden="true">!</i><span><b data-t="text">書き込みが消えるおそれがあります</b><span data-t="text">書き込みはこの端末の中だけに残ります。こまめにPDFで保存してください</span></span></summary><ul><li data-t="text">ブラウザの履歴やサイトデータを消すと、書き込みも消えます</li><li data-t="text">プライベートブラウズ(シークレット)で使うと、閉じたときに消えます</li><li data-t="text">iPhone・iPadのSafariは、7日ほど使わないと消えることがあります。「ホーム画面に追加」して使うと消えにくくなります(Safariで書いた図面は引き継がれません)</li><li data-t="text">別の端末や別のブラウザには出ません。渡すときは、PDFで保存してください</li><li data-t="text">同じ図面を2つの画面で同時に開くと、片方の書き込みが失われることがあります</li><li data-t="text">端末の故障や空き容量の不足でも失われます</li><li data-t="text">ネットが切れても、書き込みは消えません。そのまま続けられます</li></ul></details></div>
 </main>
@@ -30,7 +30,7 @@
   <div id="bar" data-t="aria-label" role="toolbar" aria-label="線と色の設定"></div>
   <aside id="panel" hidden></aside>
 </section>
-<div id="cust" hidden></div><div id="dock" hidden></div><div id="pop" hidden></div><div id="late" role="status" hidden></div><div id="toast" role="status" hidden></div><div id="busy" hidden><div><i></i><span></span></div></div>
+<div id="cust" hidden></div><div id="dock" hidden></div><div id="desk" role="dialog" data-t="aria-label" aria-label="計算・時計" hidden></div><div id="pop" hidden></div><div id="late" role="status" hidden></div><div id="toast" role="status" hidden></div><div id="busy" hidden><div><i></i><span></span></div></div>
 <input type="file" id="file" accept="application/pdf,.pdf" hidden><input type="file" id="refs" accept="application/pdf,.pdf" multiple hidden><input type="file" id="img" accept="image/*" hidden>
 <script src="vendor/pdf-lib.min.js"></script><script type="module" src="js/app.js"></script>
 </body>

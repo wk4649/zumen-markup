@@ -1,4 +1,5 @@
 // 起動・ファイルの開閉・保存・ページ操作
+import { Desk } from './desk.js';
 import * as H from './history.js';
 import { Side } from './split.js';
 import { refsDialog } from './refs.js';
@@ -41,7 +42,7 @@ class App {
   async start() {
     this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
-    this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
+    this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.desk = new Desk(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
     this.side = new Side(this); this.co = new Co(this); this.m.addEventListener('change', () => { H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
     $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#refsb').onclick = () => this.refs(); $('#cob').onclick = () => coDialog(this); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#diffb').onclick = () => this.ui.guide('diff'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
@@ -52,6 +53,7 @@ class App {
     navigator.storage?.persist?.().catch(() => {}); await this.recent();
     if (this.set.seen !== NEWS[0].v) { if (saved) this.ui.toast(`アプリが新しくなりました(版 ${NEWS[0].v})`, '更新内容を見る', () => this.ui.guide('news')); this.set.seen = NEWS[0].v; this.saveSet(); }
     if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('nosw')) { if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => this.ui.toast('アプリの新しい版が届きました', '今すぐ切り替える', async () => { if (this.m.doc) await this.leave(); location.reload(); }), { once: true }); navigator.serviceWorker.register('sw.js').then((r) => { let t = Date.now(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - t > 36e5) { t = Date.now(); r.update().catch(() => {}); } }); }).catch((e) => console.warn('オフライン準備に失敗', e)); }
+    await this.desk.init();
     document.documentElement.dataset.ready = 1;
   }
   migrate(saved) { // 以前の版の設定を引き継ぐ

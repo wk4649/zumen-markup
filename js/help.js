@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.31', d: '2026-12-30', ja: ['「計算・時計」を追加。図面を見ながら使える小窓で、電卓の答えを図面に置けます', '「長さ」は、ヨコ・タテ・ナナメ・角度・勾配のうち2つを入れると残りが出ます', '「比」は、3つを入れると残りの1つが出ます', 'ストップウォッチで、図面ごとの作図時間を記録できます。合計と平均も出て、CSVにできます', 'タイマーは、時間になると音と画面で知らせます'], vi: ['Thêm “Tính toán・Đồng hồ”: cửa sổ nhỏ dùng khi đang xem bản vẽ, có thể đặt kết quả lên bản vẽ', '“Chiều dài”: nhập 2 trong số ngang, dọc, chéo, góc, độ dốc để có phần còn lại', '“Tỷ lệ”: nhập 3 số để có số còn lại', 'Bấm giờ để ghi thời gian vẽ của từng bản vẽ, có tổng, trung bình và xuất CSV', 'Hẹn giờ báo bằng âm thanh và màn hình'], f: ['desk', 'tri3', 'ratio4', 'watch', 'timer'] },
   { v: '1.30', d: '2026-12-30', ja: ['「範囲を画像でコピー」で、囲んだ後に大きさと位置を直せるようにしました。範囲の上の「コピー」か、範囲の中の長押し・右クリックでコピーします', 'コピーした後は、別のページの長押し・右クリックの一番上にある「ここに貼り付け」で、その場所に元と同じ大きさで貼れます', '「•••」のマークを変えました。動かすためのものは十字の矢印、メニューは三本線と「メニュー」の文字です'], vi: ['“Chụp vùng thành ảnh”: sau khi khoanh có thể chỉnh kích thước và vị trí, rồi bấm “Sao chép” phía trên vùng, hoặc nhấn giữ / chuột phải trong vùng', 'Sau khi sao chép, sang trang khác, nhấn giữ hoặc chuột phải rồi chọn “Dán vào đây” ở trên cùng để dán đúng chỗ, giữ nguyên kích thước', 'Đổi dấu “•••”: phần kéo để di chuyển là mũi tên bốn hướng, menu là ba gạch kèm chữ “Menu”'], f: ['shotcopy', 'shotpaste', 'marks'] },
   { v: '1.29', d: '2026-12-30', x: 0, ja: ['最初の画面に「ただいまテスト運用中」と表示しました'], vi: ['Màn hình đầu hiện dòng “Hiện đang chạy thử nghiệm”'], f: ['trial'] },
   { v: '1.28', d: '2026-12-29', x: 0, ja: ['保存ボタンの絵を、下向きの矢印からフロッピーディスクに変えました。押したときの動きは同じで、PDFはこの端末に保存されます'], vi: ['Đổi hình nút lưu từ mũi tên xuống thành đĩa mềm. Cách hoạt động không đổi, PDF vẫn được lưu trong máy này'], f: ['save'] },
@@ -39,6 +40,12 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['2. 書き込む', 'ツールを選んで書きます。色・太さ・不透明度は下のバーで変えます', '2. Ghi chú', 'Chọn công cụ rồi vẽ. Đổi màu, độ dày, độ đậm ở thanh phía dưới', 'write'],
     ['3. 保存する', '右上の「保存」でPDFにします。ほかのPDFソフトでも見られます', '3. Lưu', 'Nhấn “Lưu” ở góc trên bên phải để tạo PDF. Xem được bằng phần mềm PDF khác', 'save'],
     ['パスワード', '開くたびに入力します。「この端末では次回から入力を省く」で省略、最初の画面の「鍵をかける」で元に戻せます', 'Mật khẩu', 'Nhập mỗi lần mở. Chọn “Lần sau không cần nhập trên máy này” để bỏ qua; nhấn “Khóa lại” ở màn hình đầu để yêu cầu nhập lại', 'lock', '1.7']] },
+  { t: ['計算・時計', 'Tính toán・Đồng hồ'], l: [
+    ['開き方・電卓', '上の計算機のマークか「メニュー」→「計算・時計」。最初の画面からも開けます。上の帯をドラッグして動かせます。答えは「コピー」か「図面に置く」で使えます', 'Cách mở・Máy tính', 'Chạm biểu tượng máy tính ở trên hoặc “Menu” → “Tính toán・Đồng hồ”. Mở được cả từ màn hình đầu. Kéo thanh trên cùng để di chuyển. Kết quả có thể “Sao chép” hoặc “Đặt lên bản vẽ”', 'desk', '1.31'],
+    ['長さを求める', '直角三角形のヨコ・タテ・ナナメ・角度・勾配のうち、分かっている2つを入れると残りが出ます。「1200+350」のような式も入れられます', 'Tính chiều dài', 'Với tam giác vuông, nhập 2 trong số ngang, dọc, chéo, góc, độ dốc để có phần còn lại. Có thể nhập phép tính như “1200+350”', 'tri3', '1.31'],
+    ['比の計算', '4つの欄のうち3つを入れると、残りの1つが出ます。縮尺から実際の長さを出すときにも使えます', 'Tính tỷ lệ', 'Nhập 3 trong 4 ô để có ô còn lại. Dùng được để đổi từ tỷ lệ bản vẽ ra chiều dài thật', 'ratio4', '1.31'],
+    ['作図時間をはかる', '「ストップウォッチ」で名前を入れて開始し、終わったら「記録して終わる」。アプリを閉じても時間は進みます。記録は図面ごとに合計され、鉛筆で直せます。記録はこの端末の中だけに残ります', 'Đo thời gian vẽ', 'Trong “Bấm giờ”, nhập tên rồi bắt đầu; khi xong bấm “Ghi lại và kết thúc”. Thời gian vẫn chạy dù đóng ứng dụng. Bản ghi được cộng theo từng bản vẽ, sửa bằng nút bút chì và chỉ lưu trong máy này', 'watch', '1.31'],
+    ['タイマー', '分を選んで開始します。時間になると音と画面で知らせます。iPhone・iPadは、アプリを閉じると鳴りません', 'Hẹn giờ', 'Chọn số phút rồi bắt đầu. Hết giờ sẽ báo bằng âm thanh và màn hình. Trên iPhone, iPad sẽ không kêu nếu đóng ứng dụng', 'timer', '1.31']] },
   { t: ['指・ペン・マウスの操作', 'Thao tác bằng ngón tay, bút, chuột'], l: [
     ['「移動/書く」', '指1本の動作を切り替えます。ドラッグで好きな場所へ動かせます', '“Di chuyển / Vẽ”', 'Đổi thao tác của 1 ngón tay. Kéo để đặt ở chỗ tùy ý', 'mode', '1.4'],
     ['「戻る/進む」', '直前の操作を取り消し・やり直します。これもドラッグで動かせます', '“Hoàn tác / Làm lại”', 'Hủy hoặc làm lại thao tác vừa rồi. Cũng kéo đi được', 'undo', '1.5'],
