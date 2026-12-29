@@ -1,4 +1,5 @@
 // 起動・ファイルの開閉・保存・ページ操作
+import { room } from './room.js';
 import { dueOf, remind, startRemind } from './remind.js';
 import { withMeans } from './meanpdf.js';
 import { Model, blankPage, dispSize, pageMatrix } from './model.js';
@@ -57,7 +58,7 @@ class App {
   file(tail = '') { return fileName(this.set, this.m.doc.name, tail) + '.pdf'; }
   applySet() { layout(this.set); this.ui.bars.apply(); this.v.grid = this.set.grid; this.v.single = this.set.single; this.v.resize(); }
   saveSet() { clearTimeout(this.sst); this.sst = setTimeout(() => DB.kvSet('settings', structuredClone(this.set)).catch(() => {}), 300); }
-  async recent() { try { this.ui.recent(await DB.listDocs()); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }
+  async recent() { room(); try { this.ui.recent(await DB.listDocs()); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }
   // ---- 開く ----
   choose(input) { return new Promise((ok) => { input.value = ''; input.onchange = () => ok(input.files[0]); input.click(); }); }
   async getPdf() { if (window.showOpenFilePicker) { try { const [h] = await showOpenFilePicker({ types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] }); return [await h.getFile(), h]; } catch (e) { if (e.name === 'AbortError') return null; } } const f = await this.choose($('#file')); return f ? [f] : null; }
