@@ -5,7 +5,7 @@ import { baseW, shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText
 import { mkPage, pageMatrix } from './model.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
-const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark', DNO = 'ZMKDrawingNo';
+const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark', DNO = 'ZMKDrawingNo', LEG = 'ZMKLegend'; // LEG: 「色の意味」を入れたページ(page=足したページ, burn=焼き込み済み)
 const LEN = { none: 'None', arrow: 'ClosedArrow', open: 'OpenArrow', dot: 'Circle', circle: 'Circle', square: 'Square', diamond: 'Diamond', slash: 'Slash', bar: 'Butt' };
 const f = (v) => { const s = (Math.abs(v) < 1e-6 ? 0 : v).toFixed(3); return s.includes('.') ? s.replace(/\.?0+$/, '') : s; };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -31,17 +31,18 @@ const strOf = (d, k) => { const v = d.lookup(N(k)); return v && v.decodeText ? v
 export async function importPdf(bytes, srcId, convert = false) {
   const pdf = await parse(bytes), { PDFArray, PDFDict, PDFRawStream, PDFNumber, PDFRef } = L(), assets = {}, pages = []; let removed = 0, foreign = 0;
   const assetKeys = new Map(); let touched = dropOutline(pdf);
-  pdf.getPages().forEach((pg, idx) => {
+  const orig = pdf.getPages(), added = orig.filter((g) => strOf(g.node, LEG) === 'page'); if (added.length && added.length < orig.length) { for (let i = orig.length - 1; i >= 0; i--) if (added.includes(orig[i])) pdf.removePage(i); pdf.pageCache.invalidate(); touched = true; } // 足したページは外す(保存のたびに増えないように)
+  const now = pdf.getPages(); now.forEach((pg, idx) => {
     const view = viewOf(pg), R = normR(pg.getRotation().angle), wh = [view[2] - view[0], view[3] - view[1]]; if (R % 180) wh.reverse();
     const page = mkPage({ src: srcId, idx, view, R, w: wh[0], h: wh[1] }), toBase = G.inv(pageMatrix(page));
-    const sc = pg.node.lookup(N(SCALE)); if (sc instanceof PDFNumber && sc.asNumber() > 0) page.mmpp = sc.asNumber(); const mk = strOf(pg.node, MARK); if (mk) page.mark = mk; if (pg.node.has(N(DNO))) page.dn = strOf(pg.node, DNO).slice(0, 60);
+    const sc = pg.node.lookup(N(SCALE)); if (sc instanceof PDFNumber && sc.asNumber() > 0) page.mmpp = sc.asNumber(); const mk = strOf(pg.node, MARK); if (mk) page.mark = mk; if (strOf(pg.node, LEG) === 'burn') page.lg = 'burn'; if (pg.node.has(N(DNO))) page.dn = strOf(pg.node, DNO).slice(0, 60);
     let arr; try { arr = pg.node.lookupMaybe(N('Annots'), PDFArray); } catch { arr = null; }
     if (arr) {
       const keep = [], drop = new Set(), gone = [];
       for (let i = 0; i < arr.size(); i++) {
         const ref = arr.get(i); let d = null; try { d = arr.lookup(i); } catch { /* 壊れた注釈は残す */ }
         if (!(d instanceof PDFDict)) { keep.push(ref); continue; }
-        const own = readOwn(d, page, toBase, assets, assetKeys, pdf), conv = own || (convert ? readForeign(d, toBase) : null);
+        const own = readOwn(d, page, toBase, assets, assetKeys, pdf); if (own === LEG) { drop.add(String(ref)); gone.push(ref); touched = true; continue; } const conv = own || (convert ? readForeign(d, toBase) : null);
         if (conv && conv.length) { page.annots.push(...conv); drop.add(String(ref)); gone.push(ref); removed++; } else { const st = d.lookup(N('Subtype')); if (st && !['/Link', '/Widget', '/Popup'].includes(String(st))) foreign++; keep.push(ref); }
       }
       if (gone.length) {
@@ -52,7 +53,7 @@ export async function importPdf(bytes, srcId, convert = false) {
     pages.push(page);
   });
   if (!pages.length) throw new Error('ページがありません');
-  for (const p of pages) for (const a of p.annots) if (a.type === 'link' && /^#\d+$/.test(a.to || '')) a.to = pages[+a.to.slice(1)]?.id; // ページ番号→ページ
+  for (const p of pages) for (const a of p.annots) if (a.type === 'link' && /^#\d+$/.test(a.to || '')) a.to = pages[now.indexOf(orig[+a.to.slice(1)])]?.id; // ページ番号→ページ
   touched ||= removed > 0; if (touched) sweep(pdf.context);
   return { bytes: touched ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, converted: removed };
 }
@@ -85,7 +86,7 @@ function readOwn(d, page, toBase, assets, keys, pdf) {
   try {
     const o = JSON.parse(utf8d.decode(L().decodePDFRawStream(s).decode())), r = rectOf(d);
     if (!r || o.rect.some((v, i) => Math.abs(v - r[i]) > .6) || (o.contents || '') !== strOf(d, 'Contents')) return null; // 他ソフトで変更済み
-    let a = sanitize(o.a); if (!a) return null;
+    if (o.a?.lg) return LEG; let a = sanitize(o.a); if (!a) return null;
     if (a.type === 'image' || a.type === 'audio') {
       const ref = String(d.get(N('ZMKImage'))); if (!keys.has(ref)) { const im = d.lookup(N('ZMKImage')); if (!(im instanceof L().PDFRawStream)) return null; const u = utf8d.decode(L().decodePDFRawStream(im).decode()); if (!(a.type === 'audio' ? /^data:audio\/[\w.+-]+(;[\w=.,"+-]+)*;base64,/ : /^data:image\/(png|jpeg);base64,/).test(u)) return null; const id = uid(); assets[id] = u; keys.set(ref, id); }
       a.asset = keys.get(ref);
@@ -153,7 +154,7 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
   const burn = (pg, ref) => { const n = pg.node.newXObject('Zm', ref); pg.pushOperators(L().pushGraphicsState(), L().drawObject(n), L().popGraphicsState()); };
   doc.pages.forEach((p, i) => {
     const pg = targets[i], M = pageMatrix(p); if (p.rot || p.src) pg.setRotation(degrees((p.R + p.rot) % 360));
-    if (p.mmpp) pg.node.set(N(SCALE), ctx.obj(p.mmpp)); else pg.node.delete(N(SCALE)); if (p.mark) pg.node.set(N(MARK), text(p.mark)); else pg.node.delete(N(MARK)); if (p.dn != null) pg.node.set(N(DNO), text(p.dn)); else pg.node.delete(N(DNO));
+    if (p.mmpp) pg.node.set(N(SCALE), ctx.obj(p.mmpp)); else pg.node.delete(N(SCALE)); if (p.mark) pg.node.set(N(MARK), text(p.mark)); else pg.node.delete(N(MARK)); if (p.dn != null) pg.node.set(N(DNO), text(p.dn)); else pg.node.delete(N(DNO)); if (p.lg) pg.node.set(N(LEG), text(p.lg)); else pg.node.delete(N(LEG));
     if (p.bg && !p.src) burn(pg, form(gridPrims(p.bg, p.w, p.h), M, [0, 0, p.w, p.h]));
     if (dropForeign && p.src) { const l = pg.node.lookupMaybe(N('Annots'), PDFArray); if (l) { const keep = l.asArray().filter((r) => ['/Link', '/Widget'].includes(String(ctx.lookup(r)?.get?.(N('Subtype'))))); if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots')); } }
     if (dim && p.src) burn(pg, form([{ d: [['M', 0, 0], ['L', p.w, 0], ['L', p.w, p.h], ['L', 0, p.h], ['Z']], fill: '#ffffff', op: .6 }], M, G.bboxOf(G.corners([0, 0, p.w, p.h]).map((c) => G.apply(M, c)), 1)));

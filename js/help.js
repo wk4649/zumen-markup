@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.16', d: '2026-12-29', ja: ['「色の意味」の表を、PDFと印刷の最初のページに入れられるようにしました。図面に重ならない空いている所に入ります', '図面の上の「色の意味」に「編集」を付け、長い文や改行も書けるようにしました', '30分以上PDFに保存していないと、注意が出るようにしました', '最初の画面の下に、書き込みが消えるおそれのある場合の注意を出しました'], vi: ['Bảng “Ý nghĩa màu” được đưa vào trang đầu của PDF và bản in, ở chỗ trống không đè lên bản vẽ', 'Thêm nút “Sửa” cho “Ý nghĩa màu”, viết được câu dài và xuống dòng', 'Nhắc khi hơn 30 phút chưa lưu thành PDF', 'Hiện lưu ý về các trường hợp có thể mất ghi chú ở cuối màn hình đầu'], f: ['meanpdf', 'mean', 'late', 'care'] },
   { v: '1.15', d: '2026-12-29', ja: ['ページ一覧に「全選択」と各ページのチェック欄を付けました。まとめて回転・削除・抜き出しができます'], vi: ['Danh sách trang có “Chọn tất cả” và ô đánh dấu từng trang, xoay, xóa, tách nhiều trang cùng lúc'], f: ['psel'] },
   { v: '1.14', d: '2026-12-29', ja: ['「図面を参照」を追加。図面の文字・線・円を押すと、寸法や文字の高さが分かります', '2つを選ぶと、間隔や縁端距離を測れます。同じ大きさ・色で書くこともできます', '色の意味を図面の上に表示し、よく使う言葉を1回で書けるようにしました', 'ファイル名を「日付_図面名(担当)」で自動で付けます', '文字とボタンの大きさ、左利き用の配置、自分の写真の背景を選べます'], vi: ['Thêm “Tra cứu bản vẽ”: chạm vào chữ, nét, vòng tròn để xem kích thước và chiều cao chữ', 'Chọn hai đối tượng để đo khoảng cách. Có thể viết cùng cỡ và màu', 'Hiện ý nghĩa màu trên bản vẽ, ghi từ hay dùng bằng một lần chạm', 'Tự đặt tên tệp: ngày_tên bản vẽ(phụ trách)', 'Chọn được cỡ chữ và nút, bố trí tay trái, ảnh nền của bạn'], f: ['refer', 'gap', 'mean', 'fname', 'ksize'] },
   { v: '1.13', d: '2026-12-29', ja: ['「デザイン」で、画面の色20種類と背景の柄18種類を選べるようにしました', 'ボタンの形、文字の形、明るさも変えられます。図面や保存したPDFは変わりません'], vi: ['Mục “Giao diện”: chọn 20 màu màn hình và 18 họa tiết nền', 'Đổi được cả hình nút và độ sáng. Bản vẽ và PDF đã lưu không thay đổi'], f: ['design', 'dparts'] },
@@ -49,7 +50,10 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['間隔を測る', '「もう1つ選んで間隔を測る」のあと、別の線か円を押します。孔から板の端までの距離も測れます', 'Đo khoảng cách', 'Nhấn “Chọn thêm để đo khoảng cách” rồi chạm nét hoặc vòng tròn khác. Đo được từ lỗ đến mép tấm', 'gap']] },
   { t: ['色と言葉・使いやすさ', 'Màu, từ và bố trí'], l: [
     ['色の意味', '「…」→「色の意味」。赤は修正、青は確認済みのように決めると、図面の上に出ます', 'Ý nghĩa màu', '“…” → “Ý nghĩa màu”. Ví dụ đỏ là sửa, xanh là đã kiểm tra; hiện ngay trên bản vẽ', 'mean'],
+    ['色の意味をPDFに入れる', '「色の意味」の画面で、1ページ目の空いている所・専用のページ・入れない から選びます。保存・印刷・出図のどれにも入ります', 'Đưa ý nghĩa màu vào PDF', 'Trong màn hình “Ý nghĩa màu”, chọn chỗ trống ở trang 1, trang riêng hoặc không thêm. Áp dụng khi lưu, in và xuất', 'meanpdf'],
     ['よく使う言葉', '「文字」の中の「よく使う言葉」。言葉を選び、図面を押すと書けます。言葉は自由に変えられます', 'Từ hay dùng', 'Trong nhóm “Chữ”. Chọn từ rồi chạm bản vẽ để ghi. Có thể tự sửa danh sách', 'word'],
+    ['保存の注意', '書き込んでから30分以上PDFに保存していないと、上に注意が出ます。「あとで」を押すと、また30分後に出ます。時間は「設定」で変えられます', 'Nhắc lưu', 'Hơn 30 phút sau khi ghi mà chưa lưu thành PDF, lời nhắc hiện ở phía trên. Nhấn “Để sau” thì 30 phút sau nhắc lại. Đổi thời gian trong “Cài đặt”', 'late'],
+    ['書き込みが消えるおそれ', '最初の画面の下の注意を押すと、くわしく出ます。ブラウザのデータを消すと書き込みも消えます。ネットが切れても消えません', 'Khi nào có thể mất ghi chú', 'Chạm vào lưu ý ở cuối màn hình đầu để xem chi tiết. Xóa dữ liệu trình duyệt thì ghi chú cũng mất. Mất mạng thì không mất', 'care'],
     ['ファイル名', '「…」→「設定」で担当の名前を入れると「261229_図面名(担当)」の形になります', 'Tên tệp', 'Nhập tên phụ trách trong “…” → “Cài đặt”, tên tệp sẽ là “261229_tên bản vẽ(phụ trách)”', 'fname'],
     ['大きさと左利き', '「設定」で文字とボタンの大きさを選べます。左利き用の配置は「…」からも変えられます', 'Cỡ chữ và tay trái', 'Chọn cỡ chữ và nút trong “Cài đặt”. Bố trí tay trái đổi được từ “…”', 'ksize']] },
   { t: ['画面のデザイン', 'Giao diện'], l: [

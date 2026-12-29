@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { raw, tr } from './i18n.js';
 const $ = (s) => document.querySelector(s), up = (h) => String(h || '').toLowerCase();
-export const PDEF = { means: { on: true, l: [{ c: '#e02020', t: '修正' }, { c: '#1557d6', t: '確認済み' }] }, words: ['寸法確認', '納まり確認', '部材確認', '溶接確認', 'ボルト確認', '修正', '確認済み', '追加', '削除', '図面と不一致'], word: '寸法確認', fname: true, zoom: 1, lefty: false };
+export const PDEF = { means: { on: true, pdf: 'first', l: [{ c: '#e02020', t: '修正' }, { c: '#1557d6', t: '確認済み' }] }, words: ['寸法確認', '納まり確認', '部材確認', '溶接確認', 'ボルト確認', '修正', '確認済み', '追加', '削除', '図面と不一致'], word: '寸法確認', fname: true, zoom: 1, lefty: false, remind: 30 };
 export const ZOOM = [[.9, '小さい'], [1, '標準'], [1.15, '大きい'], [1.3, 'とても大きい']];
 // ---- ファイル名: 日付_図面名(担当) ----
 const bad = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim();
@@ -13,14 +13,15 @@ export function fileName(set, name, tail = '', d = new Date()) {
 export const meaning = (set, c) => { const m = set.means?.on && set.means.l.find((x) => up(x.c) === up(c)); return m ? m.t : ''; };
 export function legend(ui) { // 図面の上の一覧(ドラッグで移動、押すと編集)
   const E = $('#mean'), M = ui.set.means, l = M.l.filter((x) => x.t); E.hidden = !ui.m.doc || !M.on || !l.length; if (E.hidden) return; const { el } = ui.kit;
-  E.replaceChildren(el('i', { className: 'dots', title: 'ドラッグで移動', html: icon('grip') }), el('button', { type: 'button', title: '色の意味を変える', onclick: () => meansDialog(ui) }, ...l.map((x) => el('span', {}, el('i', { style: `background:${x.c}` }), raw(tr(x.t))))));
+  E.replaceChildren(el('i', { className: 'dots', title: 'ドラッグで移動', html: icon('grip') }), el('button', { type: 'button', title: '色の意味を変える', onclick: () => meansDialog(ui) }, ...l.map((x) => el('span', {}, el('i', { style: `background:${x.c}` }), el('b', {}, raw(tr(x.t))))), el('span', { className: 'me' }, el('i', { html: icon('edit') }), '編集')));
 }
 export async function meansDialog(ui) {
   const { el } = ui.kit, set = ui.set, L = set.means.l.map((x) => ({ ...x })); let on = set.means.on; const box = el('div', { className: 'mn' }), pal = ui.COLORS.filter(([c]) => c !== '#ffffff');
-  const row = (x, i) => { const inp = el('input', { className: 'field', value: tr(x.t), maxLength: 20, placeholder: '例: 修正', 'aria-label': '色の意味', oninput: () => { x.t = inp.value; } }), c = el('input', { type: 'color', value: x.c, 'aria-label': '色', onchange: () => { x.c = c.value; } }); return el('div', { className: 'mr' }, c, inp, ui.kit.btn('trash', '削除', () => { L.splice(i, 1); draw(); })); };
-  const draw = () => box.replaceChildren(...L.map(row), ...(L.length < 8 ? [el('div', { className: 'chips' }, el('span', { className: 'hint' }, '色を追加'), ...pal.filter(([c]) => !L.some((x) => up(x.c) === c)).map(([c, n]) => el('button', { type: 'button', className: 'cs', title: n, 'aria-label': n, onclick: () => { L.push({ c, t: '' }); draw(); [...box.querySelectorAll('.field')].at(-1).focus(); } }, el('i', { className: 'swc', style: `background:${c}` }))))] : [])); draw();
+  const row = (x, i) => { const inp = el('textarea', { className: 'field', rows: 1, value: tr(x.t), maxLength: 100, placeholder: '例: 修正', 'aria-label': '色の意味', oninput: () => { x.t = inp.value; fit(inp); } }), c = el('input', { type: 'color', value: x.c, 'aria-label': '色', onchange: () => { x.c = c.value; } }); return el('div', { className: 'mr' }, c, inp, ui.kit.btn('trash', '削除', () => { L.splice(i, 1); draw(); })); };
+  const fit = (e) => { e.style.height = '44px'; e.style.height = Math.max(44, e.scrollHeight + 2) + 'px'; }, draw = () => { box.replaceChildren(...L.map(row), ...(L.length < 8 ? [el('div', { className: 'chips' }, el('span', { className: 'hint' }, '色を追加'), ...pal.filter(([c]) => !L.some((x) => up(x.c) === c)).map(([c, n]) => el('button', { type: 'button', className: 'cs', title: n, 'aria-label': n, onclick: () => { L.push({ c, t: '' }); draw(); [...box.querySelectorAll('.field')].at(-1).focus(); } }, el('i', { className: 'swc', style: `background:${c}` }))))] : [])); box.querySelectorAll('textarea').forEach(fit); }; draw(); requestAnimationFrame(() => box.querySelectorAll('textarea').forEach(fit));
   const ck = el('input', { type: 'checkbox', checked: on, onchange: () => { on = ck.checked; } });
-  if (await ui.dialog('色の意味', [el('p', {}, '図面の上に一覧で表示します。ドラッグで好きな場所へ動かせます。'), box, el('label', { className: 'ck' }, ck, '図面の上に表示する')], [['やめる', null], ['決定', 'ok', 'primary']]) !== 'ok') return; set.means = { on, l: L.map((x) => ({ c: x.c, t: x.t.trim() })).filter((x) => x.t) }; ui.app.saveSet(); legend(ui); ui.bar(); ui.bars.place();
+  let pdf = set.means.pdf || 'first'; const cp = el('div', { className: 'chips' }), dp = () => cp.replaceChildren(...[['first', '1ページ目の空いている所'], ['page', '専用のページを先頭に追加'], ['off', '入れない']].map(([k, l]) => el('button', { type: 'button', className: pdf === k ? 'on' : '', 'aria-pressed': String(pdf === k), onclick: () => { pdf = k; dp(); } }, l))); dp();
+  if (await ui.dialog('色の意味', [el('p', {}, '文を押すと書き直せます。改行もできます。'), box, el('h3', {}, '画面'), el('label', { className: 'ck' }, ck, '図面の上に表示する'), el('h3', {}, 'PDF・印刷の最初のページ'), cp], [['やめる', null], ['決定', 'ok', 'primary']]) !== 'ok') return; set.means = { on, pdf, l: L.map((x) => ({ c: x.c, t: x.t.replace(/\n\s*\n/g, '\n').trim() })).filter((x) => x.t) }; ui.app.saveSet(); legend(ui); ui.bar(); ui.bars.place();
 }
 // ---- よく使う言葉 ----
 export async function wordsDialog(ui) {
