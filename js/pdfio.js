@@ -114,10 +114,22 @@ function readForeign(d, m) { // 他ソフトの注釈 → 編集可能な書き�
   return null;
 }
 
+// 他ソフトの注釈を、見た目のまま図面に焼き込む(印刷では注釈が出ない端末があるため)
+function burnAnnots(pg, ctx) {
+  const { PDFArray, PDFDict, PDFStream, PDFNumber } = L(), l = pg.node.lookupMaybe(N('Annots'), PDFArray); if (!l) return; const keep = []; for (const r of l.asArray()) {
+    try {
+      const d = ctx.lookup(r), t = String(d.lookup(N('Subtype'))), fl = d.lookup(N('F')), hide = fl instanceof PDFNumber && fl.asNumber() & 2, box = rectOf(d); if (['/Link', '/Popup'].includes(t) || hide || !box) { if (t !== '/Popup') keep.push(r); continue; }
+      let ref = d.lookup(N('AP'))?.get(N('N')), f = ctx.lookup(ref); if (f instanceof PDFDict && !(f instanceof PDFStream)) { ref = f.get(d.get(N('AS')) || N('Off')); f = ctx.lookup(ref); } if (!(f instanceof PDFStream) || ref === f) { keep.push(r); continue; }
+      const b = nums(f.dict, 'BBox'), m = nums(f.dict, 'Matrix') || [1, 0, 0, 1, 0, 0]; if (!b) { keep.push(r); continue; } const q = G.bboxOf(G.corners([Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])]).map((c) => G.apply(m, c))), R = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])], sx = q[2] - q[0] > 1e-6 ? (R[2] - R[0]) / (q[2] - q[0]) : 1, sy = q[3] - q[1] > 1e-6 ? (R[3] - R[1]) / (q[3] - q[1]) : 1;
+      f.dict.set(N('Type'), N('XObject')); f.dict.set(N('Subtype'), N('Form')); const n = pg.node.newXObject('Zf', ref); pg.pushOperators(L().pushGraphicsState(), L().concatTransformationMatrix(sx, 0, 0, sy, R[0] - q[0] * sx, R[1] - q[1] * sy), L().drawObject(n), L().popGraphicsState());
+    } catch { keep.push(r); }
+  }
+  if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots'));
+}
 // ---- 書き出し ----
 // doc: {pages, sources, assets}, getBytes(srcId) → Uint8Array
 // flat: 書き込みを図面に焼き込む(注釈として残さない)
-export async function exportPdf(doc, getBytes, author = '', allFlat = false, { dim, dropForeign } = {}) { // dim: 図面を薄く / dropForeign: 他ソフトの注釈を外す / page.burn: そのページだけ焼き込む
+export async function exportPdf(doc, getBytes, author = '', allFlat = false, { dim, dropForeign, burnForeign } = {}) { // dim: 図面を薄く / dropForeign: 他ソフトの注釈を外す / page.burn: そのページだけ焼き込む
   const { PDFDocument, PDFName, degrees, PDFArray } = L(), loaded = {};
   for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) loaded[s] = await parse(await getBytes(s));
   const srcs = Object.keys(loaded); let pdf, targets;
@@ -145,6 +157,7 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
     if (p.bg && !p.src) burn(pg, form(gridPrims(p.bg, p.w, p.h), M, [0, 0, p.w, p.h]));
     if (dropForeign && p.src) { const l = pg.node.lookupMaybe(N('Annots'), PDFArray); if (l) { const keep = l.asArray().filter((r) => ['/Link', '/Widget'].includes(String(ctx.lookup(r)?.get?.(N('Subtype'))))); if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots')); } }
     if (dim && p.src) burn(pg, form([{ d: [['M', 0, 0], ['L', p.w, 0], ['L', p.w, p.h], ['L', 0, p.h], ['Z']], fill: '#ffffff', op: .6 }], M, G.bboxOf(G.corners([0, 0, p.w, p.h]).map((c) => G.apply(M, c)), 1)));
+    if (burnForeign && p.src) burnAnnots(pg, ctx);
     if (!p.annots.length) return; const flat = allFlat || p.burn;
     if (flat) { for (const a of p.annots) if (a.type !== 'link' && a.type !== 'audio') { const { prims, box } = shape(a, p.mmpp); burn(pg, form(prims, M, G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1))); } if (!p.annots.some((a) => a.type === 'link')) return; }
     let arr = pg.node.lookupMaybe(N('Annots'), PDFArray); arr = arr ? ctx.obj(arr.asArray().slice()) : ctx.obj([]); pg.node.set(N('Annots'), arr);

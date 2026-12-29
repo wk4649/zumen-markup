@@ -11,6 +11,7 @@ import { UIDEF, RADIAL, defLayout } from './bars.js';
 import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
 import { memoDialog } from './memolist.js';
+import { printDialog } from './print.js';
 import { inspectDialog } from './inspectui.js';
 import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
@@ -74,10 +75,10 @@ class App {
   autosave() { this.m.doc.clean = false; this.pending = true; clearTimeout(this.as); this.as = setTimeout(() => this.flush(), 700); }
   flush(force) { clearTimeout(this.as); const d = this.m.doc; if (!d || (!this.pending && !force)) return Promise.resolve(); this.pending = false; const rec = { ...d, view: { z: this.v.v.z, p: this.v.current() } }; return (this.saving = (this.saving || Promise.resolve()).then(async () => { try { await DB.putDoc(rec); } catch (e) { if (e.name === 'DataCloneError') { rec.handle = null; await DB.putDoc(rec); } else throw e; } if (this.m.doc === d && (force || !d.thumb)) { const c = await this.v.thumb(d.pages.find((p) => p.src && !p.annots.some((a) => a.type === 'check')) || d.pages[0], 320).catch(() => null); if (c && this.m.doc === d) { d.thumb = c.toDataURL('image/jpeg', .7); await DB.putDoc({ ...rec, thumb: d.thumb }); } } }).catch((e) => { console.error(e); this.pending = true; this.ui.toast('端末内に保存できません。PDFとして保存してください', '保存', () => this.save()); })); }
   // ---- 書き出し ----
-  async build({ pages, flat, issue } = {}) {
+  async build({ pages, flat, issue, print } = {}) {
     this.t.endPoly(); this.t.closeEditor(); const has = (l) => l.some((p) => p.annots.some((a) => a.redact)), ids = pages?.map((p) => p.id);
     if (has(pages || this.m.pages)) { if (!await this.ui.confirm('墨消しを確定します', '黒く塗った範囲の下にある図面・文字を完全に消します。該当ページは画像に置き換わるため、そのページの文字検索はできなくなります。\nこの端末の中には元の図面が残ります。渡すときは、ここで作るPDFを使ってください。', '確定して作成', true)) { const e = new Error('中止しました'); e.name = 'AbortError'; throw e; } await this.redact(); }
-    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : this.m.doc; return await IO.exportPdf(ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}); } finally { this.ui.busy(''); } }
+    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : this.m.doc; return await IO.exportPdf(ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, { ...(issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}), burnForeign: print }); } finally { this.ui.busy(''); } }
   // 墨消し: ページを画像化し、黒塗りの下を実際に消す
   async redact() {
     try {
@@ -93,7 +94,8 @@ class App {
     this.m.pages.forEach((p, i) => p.annots.forEach((a) => { if (a.type === 'check') { if (a.role === 'item') R.push([i + 1, tr(S.LABEL.check), a.text, a.by || '', tr(S.CKST[a.st || 0]), '', '', a.memo || '', D(a.ct)]); return; } const m = a.type === 'measure', t = m ? S.measureText(a, p.mmpp) : '', v = m && (a.kind === 'count' ? [String(a.pts.length), tr('個')] : /^([\d,.]+)\s*(.*)$/.exec(t)?.slice(1)); R.push([i + 1, tr(m ? S.MLABEL[a.kind] : a.hl ? '蛍光ペン' : a.redact ? '墨消し' : S.LABEL[a.type]), m ? tr(t) : a.text || a.url || a.lines?.join(' ') || '', a.name || '', v ? v[0].replace(/,/g, '') : '', v ? v[1] : '', a.color || '', a.memo || '', D(a.t)]); }));
     if (R.length < 2) return this.ui.toast('書き込みがありません'); await this.give(new File(['\ufeff' + R.map((l) => l.map(q).join(',')).join('\r\n')], this.m.doc.name + tr('_書き込み一覧.csv'), { type: 'text/csv' }), 'CSVができました', `${R.length - 1}件の書き込みを出力しました。Excelで開けます。`);
   }
-  async give(f, title, text) { const can = navigator.canShare?.({ files: [f] }), dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'ok'; }; return this.ui.dialog(title, text, [...(can ? [['共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, 'primary']] : []), ['ダウンロード', dl, can ? '' : 'primary'], ['閉じる', null]], true); }
+  async give(f, title, text, more = []) { const can = navigator.canShare?.({ files: [f] }), dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'ok'; }; return this.ui.dialog(title, text, [...(can ? [['共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, 'primary']] : []), ['ダウンロード', dl, can ? '' : 'primary'], ...more, ['閉じる', null]], true); }
+  async print(o = {}) { return printDialog(this, o); }
   // ---- 図面の線・文字・リンク ----
   snapIndex(p) { if (!p.src) return null; const k = p.src + '/' + p.idx, x = this.snaps.get(k); if (x) return x.segs ? x : null; this.prepSnap(p); return null; }
   async prepSnap(p = this.m.pages?.[this.v.current()]) { if (!p?.src) return; const k = p.src + '/' + p.idx, S1 = this.snaps; if (S1.has(k)) return; S1.set(k, {}); try { S1.set(k, await vectorIndex(await this.v.docs[p.src].getPage(p.idx + 1), G.inv(pageMatrix(p)))); } catch (e) { console.warn('吸着の準備に失敗', e); } }
@@ -111,7 +113,7 @@ class App {
       const r = await this.ui.dialog('範囲を画像にしました', '使い方を選んでください。', [['図面に貼り付ける', 'put', 'primary'], ...(window.ClipboardItem ? [['クリップボードへコピー', async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': bl })]); this.ui.toast('コピーしました'); return 'ok'; } catch { this.ui.toast('コピーできませんでした'); return false; } }]] : []), ['画像ファイルにする', 'file'], ['やめる', null]], true), f = new File([bl], this.m.doc.name + tr('_切り抜き.png'), { type: 'image/png' }); if (r === 'put') this.addImage(f); else if (r === 'file') this.give(f, '画像ファイル', raw(f.name));
     } catch (e) { this.ui.busy(''); console.error(e); this.ui.toast('画像にできませんでした'); }
   }
-  done(at) { const d = this.m.doc; d.exported = at; d.clean = true; this.flush(true); this.ui.status(); this.ui.toast('PDFを保存しました'); }
+  done(at) { const d = this.m.doc; d.exported = at; d.clean = true; this.flush(true); this.ui.status(); this.ui.toast('PDFを保存しました', '印刷する', () => this.print()); }
   async save(as) {
     const d = this.m.doc; if (!this.canPick) return this.shareDialog(); try {
       let h = as ? null : d.handle; if (h) {
@@ -129,7 +131,7 @@ class App {
     const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => this.v.image(i)); return c;
   }
   async shareDialog(o = {}) {
-    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue, f = new File([b], this.m.doc.name + (o.issue ? tr('_出図') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : '') + '.pdf', { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`)); if (r === 'ok' && !sub) this.done(at);
+    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue, f = new File([b], this.m.doc.name + (o.issue ? tr('_出図') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : '') + '.pdf', { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if (r === 'ok' && !sub) this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert(ok) { // ok: 確認済み。変換できたら true
@@ -172,7 +174,7 @@ class App {
   }
   // ---- キーボード・貼り付け・ドロップ ----
   key(e) {
-    if (!this.m.doc || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.isComposing) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), T = this.t, V = this.v; let ok = true;
+    if (!this.m.doc || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.isComposing) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), T = this.t, V = this.v; let ok = true; if (c && k === 'p') { e.preventDefault(); this.print(); return; }
     if (c) { if (k === 'z') e.shiftKey ? this.redo() : this.undo(); else if (k === 'y') this.redo(); else if (k === 's') this.save(e.shiftKey); else if (k === 'o') this.pickPdf(); else if (k === 'f') this.ui.openPanel('search'); else if (k === 'c') { if (T.copy()) this.ui.toast('コピーしました'); } else if (k === 'x') { if (T.copy()) this.m.remove(this.m.sel); } else if (k === 'd') T.duplicate(); else if (k === 'g') T.group(!e.shiftKey); else if (k === 'a') { const p = this.m.pages[V.current()]; T.use('select'); this.m.select(p.annots.map((a) => a.id)); } else if (k === '0') V.fit(); else if (k === '=' || k === '+' || k === ';') V.zoomAt(1.25); else if (k === '-') V.zoomAt(.8); else ok = false; }
     else if (k === ' ') { if (e.target.tagName === 'BUTTON') e.target.blur(); T.space = true; } else if (k === 'delete' || k === 'backspace') this.m.remove(this.m.sel); else if (k === 'escape') { this.ui.closePopups(); $('#cust').hidden = true; if (T.poly) { T.poly = null; this.ui.polyBar(false); T.overlay(); } else if (this.m.sel.size) this.m.select([]); else T.use('hand'); } else if (k === 'enter' && T.poly) T.endPoly(); else if (k === 'pagedown') V.go(V.current() + 1); else if (k === 'pageup') V.go(V.current() - 1); else if (k === 'home') V.go(0); else if (k === 'end') V.go(1e9);
     else if (k.startsWith('arrow')) { const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k], s = this.m.selected(); if (s.length) { const n = (e.shiftKey ? 10 : 1), r = -s[0].p.rot * Math.PI / 180, q = [Math.round(Math.cos(r)), Math.round(Math.sin(r))]; this.m.mapAnnots(new Set(this.m.sel), (a) => S.moveBy(a, [1, 0, 0, 1, (d[0] * q[0] - d[1] * q[1]) * n, (d[0] * q[1] + d[1] * q[0]) * n]), 'nudge'); } else V.pan(-d[0] * 80, -d[1] * 80); }

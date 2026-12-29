@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.12', d: '2026-12-29', ja: ['保存の画面と「…」メニューから印刷できるようにしました。ページも選べます'], vi: ['In được từ màn hình lưu và menu “…”, có thể chọn trang'], f: ['print'] },
   { v: '1.11', d: '2026-12-29', ja: ['手書きのメモを画像で並べ、文字を入れて一覧にできるようにしました(「…」→「メモの一覧を作る」)', '一覧に、図面から読み取った図面番号が入るようにしました', '選んだ色の書き込みだけを抜き出して出図できます'], vi: ['Xếp ghi chú viết tay thành ảnh, nhập chữ và lập danh sách (“…” → “Lập danh sách ghi chú”)', 'Danh sách có số bản vẽ đọc tự động từ bản vẽ', 'Có thể xuất riêng các ghi chú có màu đã chọn'], f: ['mlist', 'dno', 'mcolor'] },
   { v: '1.10', d: '2026-12-29', ja: ['文字と線の重なり、文字どうしの重なり、欄からのはみ出しを探せるようにしました(「…」→「重なり・ずれをチェック」)', '寸法の数字と、図に描かれた長さの食い違いを探せるようにしました', '確認して選んだ所に、雲マークとメモを自動で付けられます'], vi: ['Tìm chỗ chữ đè lên nét, chữ đè lên nhau, chữ tràn khỏi ô (“…” → “Kiểm tra chồng chéo, sai lệch”)', 'Tìm chỗ số kích thước khác với chiều dài vẽ trên hình', 'Tự thêm hình mây và ghi chú vào những chỗ bạn đã chọn'], f: ['overlap', 'mism', 'imemo'] },
   { v: '1.9', d: '2026-12-29', ja: ['使い方と更新履歴を、図で見て分かる形に作り直しました', 'ツールの説明に、描いたときの見本を付けました'], vi: ['Làm lại hướng dẫn và lịch sử cập nhật bằng hình minh họa', 'Thêm hình mẫu cho từng công cụ'], f: ['guide', 'tools'] },
@@ -43,6 +44,7 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['重なり・ずれをチェック', '「…」から開きます。線や文字の重なり、欄からのはみ出しを探し、拡大した画像の一覧で見せます', 'Kiểm tra chồng chéo, sai lệch', 'Mở từ “…”. Tìm chỗ chữ đè lên nét hoặc chữ khác, chữ tràn khỏi ô, rồi hiện danh sách ảnh phóng to', 'overlap'],
     ['寸法と長さの食い違い', '図の縮尺を自動で読み取り、数字と描かれた長さを比べます。わざと縮めて描いた図も出ることがあります', 'Kích thước khác chiều dài vẽ', 'Tự đọc tỷ lệ của hình rồi so số với chiều dài vẽ. Hình cố ý vẽ rút ngắn cũng có thể bị báo', 'mism'],
     ['見つけた所にメモを付ける', '一覧で正しいものだけを選ぶと、雲マークとメモが付きます。1回の「戻る」で全部取り消せます。スキャンした図面は調べられません', 'Ghi chú vào chỗ tìm được', 'Chọn những chỗ đúng trong danh sách để thêm hình mây và ghi chú. Bấm “Hoàn tác” một lần là bỏ hết. Không kiểm tra được bản quét', 'imemo'],
+    ['印刷する', '保存のボタン→「印刷する」、または「…」→「印刷」。書き込みも一緒に出ます。iPhone・iPadは次の画面で「プリント」を選びます', 'In', 'Nút lưu → “In”, hoặc “…” → “In”. Ghi chú cũng được in. Trên iPhone, iPad hãy chọn “In” ở màn hình tiếp theo', 'print'],
     ['手書きメモを文字にする', '「…」→「メモの一覧を作る」。メモの画像を見ながら文字を入れます。iPadやSurfaceは手書き入力も使えます。画像を押すと全体と字の部分が切り替わります', 'Chuyển ghi chú viết tay thành chữ', '“…” → “Lập danh sách ghi chú”. Nhìn ảnh và nhập chữ. iPad, Surface có thể viết tay để nhập. Chạm ảnh để đổi giữa toàn bộ và phần chữ', 'mlist'],
     ['図面番号', '右下の表題欄から自動で読み取ります。違うときは一覧の欄で直せます。別の色の斜線で消したメモは「済」になります', 'Số bản vẽ', 'Tự đọc từ khung tên góc dưới bên phải, sai thì sửa ngay trong ô. Ghi chú bị gạch chéo bằng màu khác được coi là “đã xong”', 'dno'],
     ['指定した色だけを出図', '「メモの一覧を作る」と「条件を選んで出図」で色を選ぶと、その色の書き込みだけが残ります', 'Chỉ xuất màu đã chọn', 'Chọn màu trong “Lập danh sách ghi chú” hoặc “Xuất bản vẽ theo điều kiện”: chỉ ghi chú màu đó được giữ lại', 'mcolor'],
