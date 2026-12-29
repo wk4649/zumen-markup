@@ -10,6 +10,7 @@ import * as IO from './pdfio.js';
 import { UIDEF, RADIAL, defLayout } from './bars.js';
 import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
+import { memoDialog } from './memolist.js';
 import { inspectDialog } from './inspectui.js';
 import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
@@ -122,6 +123,7 @@ class App {
   }
   inspect() { return inspectDialog(this); }
   async issue() { const o = await issueDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
+  async memoList() { const o = await memoDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async crop(p, s, x0, y0, w, h) { // ページの一部(表示座標)を書き込みごと画像にする
     let c; if (p.src) c = await this.v.renderTo(p, s, x0, y0, w, h); else { c = document.createElement('canvas'); c.width = w * s; c.height = h * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
     const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => this.v.image(i)); return c;
@@ -130,10 +132,10 @@ class App {
     try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue, f = new File([b], this.m.doc.name + (o.issue ? tr('_出図') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : '') + '.pdf', { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`)); if (r === 'ok' && !sub) this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
-  async convert() {
-    if (!await this.ui.confirm('他ソフトの注釈を編集可能にする', '線・図形・手書き・文字の注釈を、このアプリの書き込みに変換します。見た目が少し変わることがあります。変換後は「元に戻す」で戻せません(元のPDFファイルは変わりません)。', '変換する')) return;
+  async convert(ok) { // ok: 確認済み。変換できたら true
+    if (!ok && !await this.ui.confirm('他ソフトの注釈を編集可能にする', '線・図形・手書き・文字の注釈を、このアプリの書き込みに変換します。見た目が少し変わることがあります。変換後は「元に戻す」で戻せません(元のPDFファイルは変わりません)。', '変換する')) return;
     try { await this.ui.busy('変換しています'); const d = this.m.doc, map = {}, by = {}; let n = 0, fo = 0; const used = [...new Set(d.pages.map((p) => p.src).filter(Boolean))]; for (const s of used) { const id = S.uid(), r = await IO.importPdf(await DB.getFile(s), id, true); map[s] = { id, pages: r.pages }; by[id] = r.bytes; n += r.converted; fo += r.foreign; await DB.putFile(id, r.bytes); Object.assign(d.assets, r.assets); }
-      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, clean: false, updated: Date.now() }; await this.show(doc, by); await this.flush(true); for (const s of old) await DB.delFile(s); this.ui.toast(`${n}件を編集可能にしました` + (fo ? `(${fo}件は表示のみ)` : ''));
+      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, clean: false, updated: Date.now() }; await this.show(doc, by); await this.flush(true); for (const s of old) await DB.delFile(s); this.ui.toast(`${n}件を編集可能にしました` + (fo ? `(${fo}件は表示のみ)` : '')); return true;
     } catch (e) { this.fail(e); }
   }
   // ---- 操作 ----

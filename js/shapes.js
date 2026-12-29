@@ -376,7 +376,7 @@ export function scaleBy(a, anchor, sx, sy, angle, single) {
 export function sanitize(a) {
   if (!a || typeof a !== 'object' || !TYPES.includes(a.type)) return null;
   const num = (v) => typeof v === 'number' && isFinite(v), o = { id: uid(), type: a.type };
-  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct']) if (num(a[k])) o[k] = a[k];
+  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct', 'done', 'skip']) if (num(a[k])) o[k] = a[k];
   for (const k of ['color', 'fill']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
   for (const k of ['text', 'name', 'gid', 'asset', 'author', 'memo', 'url', 'to', 'cid', 'by', 'pg']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
   for (const k of ['hl', 'press', 'cloud', 'auto', 'border', 'nib', 'curve', 'bold', 'italic', 'ul', 'strike', 'fx', 'fy', 'redact', 'quiet']) if (a[k]) o[k] = true;
