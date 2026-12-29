@@ -6,24 +6,28 @@ const white = (c) => typeof c === 'string' && /^#f[c-f]f[c-f]f[c-f]$/i.test(c), 
 export function clip(a, b, x0, y0, x1, y1) { // 線分を長方形で切る → [t0,t1]
   let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1]; for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]]) { if (!p) { if (q < 0) return null; } else { const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } } } return t1 > t0 ? [t0, t1] : null;
 }
+export function roundOf(s) { // 点の並びが円・円弧なら中心と半径
+  if (s.length < 5 || (!s.curve && s.length < 9)) return null; const full = G.dist(s[0], s.at(-1)) < .05, a = s[0], b = s[Math.floor(s.length * (full ? 1 / 3 : .5))], c = full ? s[Math.floor(s.length * 2 / 3)] : s.at(-1), d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])); if (Math.abs(d) < 1e-3) return null;
+  const q = (p) => p[0] * p[0] + p[1] * p[1], o = [(q(a) * (b[1] - c[1]) + q(b) * (c[1] - a[1]) + q(c) * (a[1] - b[1])) / d, (q(a) * (c[0] - b[0]) + q(b) * (a[0] - c[0]) + q(c) * (b[0] - a[0])) / d], r = G.dist(o, a); if (r < .2 || r > 2e3 || s.some((p) => Math.abs(G.dist(p, o) - r) > r * .012 + .02)) return null; return { o, r, full, pts: s };
+}
 export async function readPage(pg, toBase, W, H) { // 線(segs)・小さな塗り(blobs)・白い塗り(masks)・文字(texts)を取り出す
-  const ol = await pg.getOperatorList({ annotationMode: 0 }), segs = [], blobs = [], masks = [], cells = new Map(); let images = 0;
+  const ol = await pg.getOperatorList({ annotationMode: 0 }), segs = [], blobs = [], masks = [], rounds = [], cells = new Map(); let images = 0;
   let g = { m: toBase, sc: '#000000', fc: '#000000', sa: 1, fa: 1, cb: [-9, -9, W + 9, H + 9] }, pend = false; const st = [], texts = []; let tm = [1, 0, 0, 1, 0, 0], lm = tm, run = null, op = 0;
-  Object.assign(g, { fs: 1, cs: 0, ws: 0, hs: 1, ld: 0, rise: 0, tr: 0, fn: null });
+  Object.assign(g, { fs: 1, cs: 0, ws: 0, hs: 1, ld: 0, rise: 0, tr: 0, fn: null, lw: 1, da: null });
   const glyph = (s, w, i) => { // 1文字を置く。続きの文字なら同じまとまりへ
     const M = G.mul(G.mul(g.m, tm), [g.fs * g.hs, 0, 0, g.fs, 0, g.rise]), h = Math.hypot(M[2], M[3]), l = Math.hypot(M[0], M[1]), o = [M[4], M[5]]; if (!(h > 1) || !l || !s.trim() || o[0] < g.cb[0] || o[1] < g.cb[1] || o[0] > g.cb[2] || o[1] > g.cb[3]) return; const u = [M[0] / l, M[1] / l], q = w * l;
     let x = 0; if (run) { const dx = o[0] - run.o[0], dy = o[1] - run.o[1], y = dx * run.v[0] + dy * run.v[1]; x = dx * run.u[0] + dy * run.u[1]; const gap = x - run.end; if (u[0] * run.u[0] + u[1] * run.u[1] < .999 || Math.abs(h - run.h) > h * .06 || Math.abs(y) > h * .08 || gap > h * (op === run.op ? .3 : .16) || gap < -h * .12 || (run.gap != null && Math.abs(gap - run.gap) > h * .05)) run = null; else run.gap = gap; }
-    if (!run) { texts.push(run = { s: '', o, u, v: [M[2] / h, M[3] / h], h, ch: [], end: 0, n: i }); x = 0; } run.s += s; run.op = op; run.end = x + q; if (/[\p{L}\p{N}]/u.test(s)) { const a = /^[ -~]/.test(s); run.ch.push([x + q * .1, x + q * .9, a ? 0 : -.06 * h, (/^[a-z]/.test(s) ? .54 : a ? .7 : .78) * h]); }
+    if (!run) { texts.push(run = { s: '', o, u, v: [M[2] / h, M[3] / h], h, ch: [], end: 0, n: i, fc: g.fc, fn: g.nm }); x = 0; } run.s += s; run.op = op; run.end = x + q; if (/[\p{L}\p{N}]/u.test(s)) { const a = /^[ -~]/.test(s); run.ch.push([x + q * .1, x + q * .9, a ? 0 : -.06 * h, (/^[a-z]/.test(s) ? .54 : a ? .7 : .78) * h]); }
   };
-  const add = (a, b, n) => { const c = clip(a, b, ...g.cb); if (!c) return; const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], p = at(c[0]), q = at(c[1]), l = G.dist(p, q); if (l < .2) return; const i = segs.push({ a: p, b: q, l, n }) - 1, k = Math.ceil(l / (CELL / 2)); let last; for (let j = 0; j <= k; j++) { const key = Math.floor((p[0] + (q[0] - p[0]) * j / k) / CELL) + ',' + Math.floor((p[1] + (q[1] - p[1]) * j / k) / CELL); if (key === last) continue; last = key; let o = cells.get(key); if (!o) cells.set(key, o = []); o.push(i); } };
+  const add = (a, b, n) => { const c = clip(a, b, ...g.cb); if (!c) return; const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], p = at(c[0]), q = at(c[1]), l = G.dist(p, q); if (l < .2) return; const i = segs.push({ a: p, b: q, l, n, c: g.pc, w: g.pw, d: g.da }) - 1, k = Math.ceil(l / (CELL / 2)); let last; for (let j = 0; j <= k; j++) { const key = Math.floor((p[0] + (q[0] - p[0]) * j / k) / CELL) + ',' + Math.floor((p[1] + (q[1] - p[1]) * j / k) / CELL); if (key === last) continue; last = key; let o = cells.get(key); if (!o) cells.set(key, o = []); o.push(i); } };
   for (let i = 0; i < ol.fnArray.length; i++) {
     const f = ol.fnArray[i], a = ol.argsArray[i];
     if (f === OPS.save) st.push({ ...g }); else if (f === OPS.restore) g = st.pop() || g; else if (f === OPS.transform) g.m = G.mul(g.m, [...a]);
     else if (f === OPS.paintFormXObjectBegin) { st.push({ ...g }); if (a[0]) g.m = G.mul(g.m, [...a[0]]); } else if (f === OPS.paintFormXObjectEnd) g = st.pop() || g;
-    else if (f === OPS.setStrokeRGBColor) g.sc = a[0]; else if (f === OPS.setFillRGBColor) g.fc = a[0]; else if (f === OPS.setGState) { for (const [k, v] of a[0] || []) { if (k === 'CA') g.sa = v; if (k === 'ca') g.fa = v; } }
+    else if (f === OPS.setStrokeRGBColor) g.sc = a[0]; else if (f === OPS.setFillRGBColor) g.fc = a[0]; else if (f === OPS.setGState) { for (const [k, v] of a[0] || []) { if (k === 'CA') g.sa = v; if (k === 'ca') g.fa = v; if (k === 'LW') g.lw = v; if (k === 'D') g.da = v?.[0]?.length ? [...v[0]] : null; } } else if (f === OPS.setLineWidth) g.lw = a[0]; else if (f === OPS.setDash) g.da = a[0]?.length ? [...a[0]] : null;
     else if (f === OPS.beginText) { tm = lm = [1, 0, 0, 1, 0, 0]; } else if (f === OPS.setFont) { g.fs = a[1]; g.fn = a[0]; } else if (f === OPS.setCharSpacing) g.cs = a[0]; else if (f === OPS.setWordSpacing) g.ws = a[0]; else if (f === OPS.setHScale) g.hs = a[0] / 100; else if (f === OPS.setLeading) g.ld = -a[0]; else if (f === OPS.setTextRise) g.rise = a[0]; else if (f === OPS.setTextRenderingMode) g.tr = a[0];
     else if (f === OPS.setTextMatrix) tm = lm = [...(a.length === 6 ? a : a[0])]; else if (f === OPS.moveText || f === OPS.setLeadingMoveText) { if (f === OPS.setLeadingMoveText) g.ld = a[1]; tm = lm = G.mul(lm, [1, 0, 0, 1, a[0], a[1]]); } else if (f === OPS.nextLine) tm = lm = G.mul(lm, [1, 0, 0, 1, 0, g.ld]);
-    else if (f === OPS.showText) { op++; const F = g.fn && pg.commonObjs.has(g.fn) ? pg.commonObjs.get(g.fn) : null, fm = (F?.fontMatrix?.[0]) || .001; for (const c of a[0]) { if (typeof c === 'number') { tm = G.mul(tm, [1, 0, 0, 1, -c / 1000 * g.fs * g.hs, 0]); continue; } if (!c) continue; const w = (c.width || 0) * fm; if (c.unicode && g.tr !== 3 && g.tr !== 7 && !white(g.fc) && !F?.vertical) glyph(c.unicode, w, i); tm = G.mul(tm, [1, 0, 0, 1, (w * g.fs + g.cs + (c.isSpace ? g.ws : 0)) * g.hs, 0]); } }
+    else if (f === OPS.showText) { op++; const F = g.fn && pg.commonObjs.has(g.fn) ? pg.commonObjs.get(g.fn) : null, fm = (F?.fontMatrix?.[0]) || .001; g.nm = F?.name || ''; for (const c of a[0]) { if (typeof c === 'number') { tm = G.mul(tm, [1, 0, 0, 1, -c / 1000 * g.fs * g.hs, 0]); continue; } if (!c) continue; const w = (c.width || 0) * fm; if (c.unicode && g.tr !== 3 && g.tr !== 7 && !white(g.fc) && !F?.vertical) glyph(c.unicode, w, i); tm = G.mul(tm, [1, 0, 0, 1, (w * g.fs + g.cs + (c.isSpace ? g.ws : 0)) * g.hs, 0]); } }
     else if (f === OPS.clip || f === OPS.eoClip) pend = true; else if (f === OPS.paintImageXObject || f === OPS.paintInlineImageXObject || f === OPS.paintImageMaskXObject) { const b = G.bboxOf([[0, 0], [1, 0], [1, 1], [0, 1]].map((q) => G.apply(g.m, q))); images = Math.max(images, (b[2] - b[0]) * (b[3] - b[1]) / (W * H)); }
     else if (f === OPS.constructPath && a[1]?.[0]?.length) {
       const d = a[1][0], subs = []; let c = null; const P = (k) => G.apply(g.m, [d[k], d[k + 1]]);
@@ -32,20 +36,22 @@ export async function readPage(pg, toBase, W, H) { // 線(segs)・小さな塗�
         else if (o === 2 || o === 3) { const p0 = c?.at(-1) || P(k), q = o === 2 ? [P(k), P(k + 2), P(k + 4)] : [P(k), P(k), P(k + 2)]; k += o === 2 ? 6 : 4; if (!c) subs.push(c = [p0]); c.curve = true; const n = 4; for (let j = 1; j <= n; j++) { const t = j / n, u = 1 - t; c.push([0, 1].map((e) => u * u * u * p0[e] + 3 * u * u * t * q[0][e] + 3 * u * t * t * q[1][e] + t * t * t * q[2][e])); } } else break;
       }
       if (pend) { pend = false; const b = G.bboxOf(subs.flat()); g.cb = [Math.max(g.cb[0], b[0]), Math.max(g.cb[1], b[1]), Math.min(g.cb[2], b[2]), Math.min(g.cb[3], b[3])]; }
+      g.pc = STROKE.has(a[0]) ? g.sc : g.fc; g.pw = g.lw * Math.sqrt(Math.abs(g.m[0] * g.m[3] - g.m[1] * g.m[2]));
+      if (STROKE.has(a[0]) && !white(g.sc) && g.sa > .05) for (const s of subs) { const r = roundOf(s); if (r) rounds.push({ ...r, pc: g.sc, w: g.pw, d: g.da, n: i }); }
       if (STROKE.has(a[0]) && !white(g.sc) && g.sa > .05) for (const s of subs) for (let j = 1; j < s.length; j++) add(s[j - 1], s[j], i);
       if (FILL.has(a[0]) && g.fa > .05) for (const s of subs) {
         if (s.length < 3) continue; const b = G.bboxOf(s), w = b[2] - b[0], h = b[3] - b[1];
         if (white(g.fc)) { if (w > 2 && h > 2 && g.fa > .9) masks.push({ b, n: i }); continue; } if (STROKE.has(a[0])) continue;
         if (Math.max(w, h) < 7) blobs.push([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, s.curve || s.length > 7 ? Math.max(b[2] - b[0], b[3] - b[1]) / 2 : 0]); // 端の黒丸・矢印
         const v = s.filter((q, j) => !j || G.dist(q, s[j - 1]) > .01); if (v.length > 1 && G.dist(v[0], v.at(-1)) < .01) v.pop(); // 塗りで描かれた細い線
-        if (v.length === 4 && !s.curve) { const e = v.map((q, j) => G.dist(q, v[(j + 1) % 4])), k = e[0] + e[2] < e[1] + e[3] ? 0 : 1; if ((e[k] + e[k + 2]) / 2 < 1.6 && (e[k + 1] + e[(k + 3) % 4]) / 2 > 2) add(G.mid(v[k], v[k + 1]), G.mid(v[k + 2], v[(k + 3) % 4]), i); }
+        if (v.length === 4 && !s.curve) { const e = v.map((q, j) => G.dist(q, v[(j + 1) % 4])), k = e[0] + e[2] < e[1] + e[3] ? 0 : 1; if ((e[k] + e[k + 2]) / 2 < 1.6) g.pw = (e[k] + e[k + 2]) / 2; if ((e[k] + e[k + 2]) / 2 < 1.6 && (e[k + 1] + e[(k + 3) % 4]) / 2 > 2) add(G.mid(v[k], v[k + 1]), G.mid(v[k + 2], v[(k + 3) % 4]), i); }
       }
       if (STROKE.has(a[0])) for (const s of subs) if (s.closed || s.curve) { const b = G.bboxOf(s); if (Math.max(b[2] - b[0], b[3] - b[1]) < 7) blobs.push([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, s.curve || s.length > 7 ? Math.max(b[2] - b[0], b[3] - b[1]) / 2 : 0]); }
     }
     if (i % 20000 === 19999) await pause();
   }
   const TX = []; for (const t of texts) { if (!t.ch.length) continue; const { o, u, v, ch } = t; t.at = (a, b) => [o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b]; t.w = t.end; const b = t.b = [ch[0][0], Math.min(...ch.map((c) => c[2])), ch.at(-1)[1], Math.max(...ch.map((c) => c[3]))]; t.q = [t.at(b[0], b[1]), t.at(b[2], b[1]), t.at(b[2], b[3]), t.at(b[0], b[3])]; t.i = TX.push(t) - 1; }
-  return { segs, blobs, masks, texts: TX, cells, images, W, H };
+  return { segs, rounds, blobs, masks, texts: TX, cells, images, W, H };
 }
 const local = (t, p) => { const x = p[0] - t.o[0], y = p[1] - t.o[1]; return [x * t.u[0] + y * t.u[1], x * t.v[0] + y * t.v[1]]; };
 const nearSegs = (R, b) => { const s = new Set(); for (let x = Math.floor(b[0] / CELL); x <= Math.floor(b[2] / CELL); x++) for (let y = Math.floor(b[1] / CELL); y <= Math.floor(b[3] / CELL); y++) for (const i of R.cells.get(x + ',' + y) || []) s.add(i); return [...s].map((i) => R.segs[i]); };

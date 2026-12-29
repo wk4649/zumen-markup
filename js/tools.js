@@ -18,7 +18,7 @@ export class Tools {
   }
   pos(e) { return [e.clientX - this.v.ox, e.clientY - this.v.oy]; }
   st(t = this.tool) { return this.set.styles[t] || this.set.styles.line; }
-  use(t) { this.endPoly(true); this.closeEditor(); this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.overlay(); this.ui.toolChanged(); }
+  use(t) { this.endPoly(true); this.closeEditor(); this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.ui.app.refer?.used(t); this.overlay(); this.ui.toolChanged(); }
   fingerDraws() { if (this.slide) return false; const f = this.set.finger; return f === 'on' || (f === 'auto' && !this.penSeen); }
   wheel(e) { e.preventDefault(); if (!this.m.doc) return; this.stopInertia(); const k = e.deltaMode ? 32 : 1, zoom = e.ctrlKey || e.metaKey || this.set.wheelZoom; if (zoom) this.v.zoomAt(Math.exp(-G.clamp(e.deltaY * k, -240, 240) * (e.ctrlKey && Math.abs(e.deltaY) < 30 ? .01 : .0022)), ...this.pos(e)); else if (this.v.single && !e.shiftKey && this.v.rects[this.v.cur].h * this.v.v.z <= this.v.H) { const t = performance.now(); if (t - (this.lw || 0) > 250) { this.lw = t; this.v.go(this.v.cur + Math.sign(e.deltaY)); } } else this.v.pan(-(e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : -e.deltaY * k); }
   // ---- ポインタの振り分け ----
@@ -79,7 +79,7 @@ export class Tools {
   // ---- ツール開始 ----
   begin(mode, s, e) {
     const id = e.pointerId, base = { id, s0: s, t: performance.now(), v0: { ...this.v.v } };
-    if (mode === 'hand') { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
+    if (mode === 'hand' || mode === 'refer') { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'select' || mode === 'lasso') return this.beginSelect(mode, s, e, base);
     const p = this.poly?.p || this.v.pageAt(...s); if (!p) { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'laser') { this.g = { ...base, k: 'laser' }; this.trail.push([{ s, t: performance.now() }]); this.glow(); return; }
@@ -116,7 +116,7 @@ export class Tools {
   fromInk(a, R) { return { id: a.id, color: a.color, width: a.width, op: a.op, ...R }; }
   liveInk(e) { this.v.clearLive(); let a = this.g.shape || this.g.a; if (e?.getPredictedEvents && !this.g.straight && !this.g.shape && !this.g.rule) { const n = e.getPredictedEvents().slice(0, 2); if (n.length) a = { ...a, pts: [...a.pts, ...n.map((c) => { const q = this.v.toPage(this.g.p, ...this.pos(c)); return this.g.press ? [...q, a.pts.at(-1)[2]] : q; })] }; } this.v.livePage(this.g.p, S.shape(a, 0).prims); }
   finish(s, e) {
-    const g = this.g, p = g.p && (this.m.page(g.p.id) || g.p); this.g = null; clearTimeout(this.st2); if (this.checkTap(g, s)) return;
+    const g = this.g, p = g.p && (this.m.page(g.p.id) || g.p); this.g = null; clearTimeout(this.st2); if (this.tool !== 'refer' && this.checkTap(g, s)) return;
     switch (g.k) {
       case 'pan': if (g.moved) this.panEnd(g, s); else this.tap(s); break;
       case 'ink': { let a = g.a; const R = !g.shape && g.auto && !g.straight && !g.rule && S.recognize(a.pts); if (R) g.shape = this.fromInk(a, R); if (g.shape) { this.m.add(p.id, g.shape); this.v.clearLive(); break; } const tol = .22 / this.v.v.z; this.m.add(p.id, { ...a, pts: S && G.simplify(a.pts, tol).map((q) => q.map((v) => Math.round(v * 1000) / 1000)) }); this.v.clearLive(); break; }
@@ -128,6 +128,7 @@ export class Tools {
     this.sn = null; this.overlay();
   }
   tap(s) { // 移動モードでも付箋と選択はタップで開ける
+    if (this.tool === 'refer') return this.ui.app.refer.at(s);
     const h = this.hitAt(s), hand = this.tool === 'hand'; if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); else if (h?.a.type === 'audio' && hand) this.ui.playAudio(h.a); else if (h?.a.type === 'link' && hand) this.ui.app.follow(h.a); else if (h?.a.memo && hand) this.ui.editMemo([h.a]); else if (!h && hand) { const p = this.v.pageAt(...s); if (p) this.ui.app.pdfLink(p, this.v.toPage(p, ...s)); } else if (['select', 'lasso'].includes(this.tool)) this.m.select(h ? [h.a.id] : []); }
   hitAt(s, tol = 8) { const p = this.v.pageAt(...s); if (!p) return null; const q = this.v.toPage(p, ...s), t = tol / this.v.v.z; for (let i = p.annots.length - 1; i >= 0; i--) if (S.hit(p.annots[i], q, t, p.mmpp)) return { a: p.annots[i], p }; return null; }
 
@@ -189,7 +190,8 @@ export class Tools {
     return { ...b, type: g.mode === 'ellipse' ? 'ellipse' : 'rect', x, y, w, h, ...(g.mode === 'cloud' ? { cloud: true } : {}) };
   }
   up0(p) { return -p.rot * Math.PI / 180; } // 回転ページでも正立させる角度
-  place(mode, p, q) { if (mode === 'ck') { const st = this.st('ck'), z = st.size; this.m.add(p.id, { id: S.uid(), type: 'polyline', color: st.color, op: st.op, width: Math.max(1, z * .14), pts: [[-.45, -.05], [-.1, .4], [.6, -.6]].map(([a, b]) => { const r = -p.rot * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); return [q[0] + z * (a * c - b * n), q[1] + z * (a * n + b * c)]; }) }); return; }
+  place(mode, p, q) { if (mode === 'word') { const s = this.st('word'), w = tr(this.set.word || ''); if (!w) return this.ui.toast('言葉を選んでください'); const a = S.fitText({ id: S.uid(), type: 'text', x: 0, y: 0, w: 10, h: 10, auto: true, text: w, size: s.size, color: s.color, op: 1, angle: 0 }); this.m.add(p.id, S.moveBy({ ...a, x: q[0] - a.w / 2, y: q[1] - a.h / 2 }, G.rotAbout(q, this.up0(p)))); return; }
+    if (mode === 'ck') { const st = this.st('ck'), z = st.size; this.m.add(p.id, { id: S.uid(), type: 'polyline', color: st.color, op: st.op, width: Math.max(1, z * .14), pts: [[-.45, -.05], [-.1, .4], [.6, -.6]].map(([a, b]) => { const r = -p.rot * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); return [q[0] + z * (a * c - b * n), q[1] + z * (a * n + b * c)]; }) }); return; }
     if (mode === 'note') { const s = this.st('note'), a = { id: S.uid(), type: 'note', x: q[0] - 10, y: q[1] - 10, color: s.color, width: 1, text: '', t: Date.now() }; this.m.add(p.id, a); const c = G.apply(this.v.mat(p), q); this.ui.editNote(a, p, c, true); }
     else if (mode === 'audio') this.ui.recordAudio(p, q, this.st('audio').color);
     else if (mode === 'stamp') { const s = this.set.stamp; if (s) this.m.add(p.id, this.stampAnnot(s, p, q)); }
@@ -271,6 +273,7 @@ export class Tools {
     if (g?.k === 'marquee' && g.moved) { c.beginPath(); if (g.lasso) g.pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); else { const s = g.pts.at(-1); c.rect(g.s0[0], g.s0[1], s[0] - g.s0[0], s[1] - g.s0[1]); } c.fillStyle = 'rgba(47,111,237,.10)'; c.fill(); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.stroke(); c.setLineDash([]); }
     if ((this.tool === 'eraser' || g?.k === 'erase') && this.hover) { c.beginPath(); c.arc(...this.hover, this.st('eraser').width / 2, 0, 7); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill(); c.strokeStyle = '#444'; c.lineWidth = 1; c.stroke(); }
     if (this.tool === 'stamp' && this.hover && this.set.stamp && !g) { const p = v.pageAt(...this.hover); if (p) { c.globalAlpha = .5; const a = this.stampAnnot(this.set.stamp, p, v.toPage(p, ...this.hover)); v.livePage(p, S.shape({ ...a, op: .5 }, 0).prims); c.globalAlpha = 1; css(); } }
+    if (this.tool === 'refer') this.ui.app.refer.paint(c);
     if (this.sn && v.rectOf(this.sn.p.id)) { const [x, y] = G.apply(v.mat(this.sn.p), this.sn.q); c.strokeStyle = '#0a9a3a'; c.lineWidth = 2; c.beginPath(); if (this.sn.k === 'point') c.rect(x - 6, y - 6, 12, 12); else { c.moveTo(x - 6, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6); } c.stroke(); }
     for (const l of this.trail) { const now = performance.now(); c.lineCap = 'round'; c.strokeStyle = this.st('laser').color; for (let i = 0; i < l.length; i++) { const a = l[Math.max(0, i - 1)].s, b = l[i].s; c.globalAlpha = Math.max(0, 1 - (now - l[i].t) / 900); c.lineWidth = 5; c.beginPath(); c.moveTo(...a); c.lineTo(b[0] + .01, b[1]); c.stroke(); } if (this.g?.k === 'laser' && l === this.trail.at(-1)) { c.globalAlpha = 1; this.dot(c, l.at(-1).s, 6); } c.globalAlpha = 1; }
     const f = this.frame(); if (f && v.rectOf(f.p.id)?.on) { const { H, box } = this.handles(f); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.4; if (!(f.single && S.hasVerts(f.l[0].a))) { c.beginPath(); box.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); c.setLineDash(f.l.length > 1 ? [5, 3] : []); c.stroke(); c.setLineDash([]); } for (const h of H) { if (h.k === 'rot') { c.beginPath(); c.moveTo(...h.from); c.lineTo(...h.s); c.stroke(); } this.dot(c, h.s, h.k === 'rot' ? 6.5 : 5.5, h.k === 'rot'); } }

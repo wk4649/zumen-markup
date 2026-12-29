@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.14', d: '2026-12-29', ja: ['「図面を参照」を追加。図面の文字・線・円を押すと、寸法や文字の高さが分かります', '2つを選ぶと、間隔や縁端距離を測れます。同じ大きさ・色で書くこともできます', '色の意味を図面の上に表示し、よく使う言葉を1回で書けるようにしました', 'ファイル名を「日付_図面名(担当)」で自動で付けます', '文字とボタンの大きさ、左利き用の配置、自分の写真の背景を選べます'], vi: ['Thêm “Tra cứu bản vẽ”: chạm vào chữ, nét, vòng tròn để xem kích thước và chiều cao chữ', 'Chọn hai đối tượng để đo khoảng cách. Có thể viết cùng cỡ và màu', 'Hiện ý nghĩa màu trên bản vẽ, ghi từ hay dùng bằng một lần chạm', 'Tự đặt tên tệp: ngày_tên bản vẽ(phụ trách)', 'Chọn được cỡ chữ và nút, bố trí tay trái, ảnh nền của bạn'], f: ['refer', 'gap', 'mean', 'fname', 'ksize'] },
   { v: '1.13', d: '2026-12-29', ja: ['「デザイン」で、画面の色20種類と背景の柄18種類を選べるようにしました', 'ボタンの形、文字の形、明るさも変えられます。図面や保存したPDFは変わりません'], vi: ['Mục “Giao diện”: chọn 20 màu màn hình và 18 họa tiết nền', 'Đổi được cả hình nút và độ sáng. Bản vẽ và PDF đã lưu không thay đổi'], f: ['design', 'dparts'] },
   { v: '1.12', d: '2026-12-29', ja: ['保存の画面と「…」メニューから印刷できるようにしました。ページも選べます'], vi: ['In được từ màn hình lưu và menu “…”, có thể chọn trang'], f: ['print'] },
   { v: '1.11', d: '2026-12-29', ja: ['手書きのメモを画像で並べ、文字を入れて一覧にできるようにしました(「…」→「メモの一覧を作る」)', '一覧に、図面から読み取った図面番号が入るようにしました', '選んだ色の書き込みだけを抜き出して出図できます'], vi: ['Xếp ghi chú viết tay thành ảnh, nhập chữ và lập danh sách (“…” → “Lập danh sách ghi chú”)', 'Danh sách có số bản vẽ đọc tự động từ bản vẽ', 'Có thể xuất riêng các ghi chú có màu đã chọn'], f: ['mlist', 'dno', 'mcolor'] },
@@ -41,7 +42,16 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['図面に付ける', '「…」→「チェックリスト」→「先頭に追加」。自動で付ける設定もあります', 'Thêm vào bản vẽ', '“…” → “Danh sách kiểm tra” → “Thêm vào đầu”. Có thể đặt tự động thêm', 'ckadd'],
     ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú', 'cktap'],
     ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác', 'ckshare']] },
+  { t: ['図面を参照', 'Tra cứu bản vẽ'], l: [
+    ['文字・線・円を押す', 'ツールの「図面を参照」を選んで押します。文字の高さ・幅、線の長さ・太さ、円の直径、色が出ます', 'Chạm vào chữ, nét, vòng tròn', 'Chọn “Tra cứu bản vẽ” rồi chạm. Hiện chiều cao, bề rộng chữ, chiều dài, độ dày nét, đường kính và màu', 'refer'],
+    ['間隔を測る', '「もう1つ選んで間隔を測る」のあと、別の線か円を押します。孔から板の端までの距離も測れます', 'Đo khoảng cách', 'Nhấn “Chọn thêm để đo khoảng cách” rồi chạm nét hoặc vòng tròn khác. Đo được từ lỗ đến mép tấm', 'gap']] },
+  { t: ['色と言葉・使いやすさ', 'Màu, từ và bố trí'], l: [
+    ['色の意味', '「…」→「色の意味」。赤は修正、青は確認済みのように決めると、図面の上に出ます', 'Ý nghĩa màu', '“…” → “Ý nghĩa màu”. Ví dụ đỏ là sửa, xanh là đã kiểm tra; hiện ngay trên bản vẽ', 'mean'],
+    ['よく使う言葉', '「文字」の中の「よく使う言葉」。言葉を選び、図面を押すと書けます。言葉は自由に変えられます', 'Từ hay dùng', 'Trong nhóm “Chữ”. Chọn từ rồi chạm bản vẽ để ghi. Có thể tự sửa danh sách', 'word'],
+    ['ファイル名', '「…」→「設定」で担当の名前を入れると「261229_図面名(担当)」の形になります', 'Tên tệp', 'Nhập tên phụ trách trong “…” → “Cài đặt”, tên tệp sẽ là “261229_tên bản vẽ(phụ trách)”', 'fname'],
+    ['大きさと左利き', '「設定」で文字とボタンの大きさを選べます。左利き用の配置は「…」からも変えられます', 'Cỡ chữ và tay trái', 'Chọn cỡ chữ và nút trong “Cài đặt”. Bố trí tay trái đổi được từ “…”', 'ksize']] },
   { t: ['画面のデザイン', 'Giao diện'], l: [
+    ['自分の写真を背景に', '「デザイン」→「写真を選ぶ」。最初の画面だけに出ます。写真は端末の外へ送りません', 'Dùng ảnh của bạn làm nền', '“Giao diện” → “Chọn ảnh”. Chỉ hiện ở màn hình đầu và không gửi ra ngoài', 'photo'],
     ['色と柄を選ぶ', '最初の画面の「デザイン」、または「…」→「デザイン」。押すとすぐ画面が変わり、「これにする」で決まります', 'Chọn màu và họa tiết', 'Mục “Giao diện” ở màn hình đầu, hoặc “…” → “Giao diện”. Chạm là đổi ngay, nhấn “Dùng mẫu này” để lưu', 'design'],
     ['形と明るさ', 'ボタンの形、文字の形、明るさも選べます。端末ごとに好きなデザインにできます', 'Hình dạng và độ sáng', 'Chọn được hình nút và độ sáng. Mỗi máy có thể đặt giao diện riêng', 'dparts']] },
   { t: ['保存・共有・計測', 'Lưu, chia sẻ, đo'], l: [
@@ -66,5 +76,6 @@ export const TOOLH = {
   rect: ['ドラッグで四角を描く', 'Kéo để vẽ chữ nhật'], ellipse: ['ドラッグで円・だ円を描く', 'Kéo để vẽ hình tròn / elip'], tri: ['ドラッグで三角形を描く', 'Kéo để vẽ tam giác'], rtri: ['ドラッグで直角三角形を描く', 'Kéo để vẽ tam giác vuông'], diamond: ['ドラッグでひし形を描く', 'Kéo để vẽ hình thoi'], penta: ['ドラッグで五角形を描く', 'Kéo để vẽ ngũ giác'], hex: ['ドラッグで六角形を描く', 'Kéo để vẽ lục giác'], star: ['ドラッグで星を描く', 'Kéo để vẽ ngôi sao'], barrow: ['ドラッグで太い矢印を描く', 'Kéo để vẽ mũi tên khối'], polygon: ['点を順にタップして多角形を描く', 'Chạm từng điểm để vẽ đa giác'],
   cloud: ['修正箇所などを雲の形で囲む', 'Khoanh chỗ cần sửa bằng hình mây'], cloudpoly: ['点を順にタップして、自由な形の雲で囲む', 'Chạm từng điểm để khoanh mây tự do'], 't-hl': ['図面の文字をなぞって色を付ける', 'Kéo qua chữ để tô sáng'], 't-ul': ['図面の文字に下線を引く', 'Gạch chân chữ trong bản vẽ'], 't-sq': ['図面の文字に波線を引く', 'Gạch lượn sóng dưới chữ'], 't-st': ['図面の文字に取り消し線を引く', 'Gạch ngang chữ'], 't-copy': ['図面の文字をコピーする', 'Sao chép chữ trong bản vẽ'],
   'm-dist': ['2点間の長さを測る', 'Đo chiều dài giữa 2 điểm'], 'm-path': ['折れ線の合計の長さを測る', 'Đo tổng chiều dài đường gấp khúc'], 'm-rect': ['四角で囲んだ面積を測る', 'Đo diện tích hình chữ nhật'], 'm-area': ['多角形の面積を測る', 'Đo diện tích đa giác'], 'm-angle': ['3点を指定して角度を測る', 'Chọn 3 điểm để đo góc'], 'm-count': ['タップした数を数える', 'Đếm số lần chạm'],
+  refer: ['図面の文字や線を押すと、大きさ・長さ・色が分かる', 'Chạm chữ hoặc nét để xem kích thước, chiều dài, màu'], word: ['選んだ言葉を、押した所に書く', 'Ghi từ đã chọn vào chỗ chạm'],
   stamp: ['承認・確認済などの印や日付印を押す', 'Đóng dấu phê duyệt, xác nhận hoặc dấu ngày'], image: ['写真や画像を置く', 'Đặt ảnh lên bản vẽ'], laser: ['説明用の光る線。数秒で消える', 'Nét sáng để trình bày, tự biến mất'], shot: ['囲んだ範囲を画像にして、貼り付け・保存する', 'Chụp vùng chọn thành ảnh để dán hoặc lưu'], redact: ['見せたくない所を黒く塗る。保存時に下の内容ごと消える', 'Bôi đen chỗ cần giấu. Khi lưu, nội dung bên dưới bị xóa'],
 };
