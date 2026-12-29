@@ -17,13 +17,13 @@ export class Tools {
   }
   pos(e) { return [e.clientX - this.v.ox, e.clientY - this.v.oy]; }
   st(t = this.tool) { return this.set.styles[t] || this.set.styles.line; }
-  use(t) { this.endPoly(true); this.closeEditor(); this.tool = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.overlay(); this.ui.toolChanged(); }
-  fingerDraws() { const f = this.set.finger; return f === 'on' || (f === 'auto' && !this.penSeen); }
+  use(t) { this.endPoly(true); this.closeEditor(); this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.overlay(); this.ui.toolChanged(); }
+  fingerDraws() { if (this.slide) return false; const f = this.set.finger; return f === 'on' || (f === 'auto' && !this.penSeen); }
   wheel(e) { e.preventDefault(); if (!this.m.doc) return; this.stopInertia(); const k = e.deltaMode ? 32 : 1, zoom = e.ctrlKey || e.metaKey || this.set.wheelZoom; if (zoom) this.v.zoomAt(Math.exp(-G.clamp(e.deltaY * k, -240, 240) * (e.ctrlKey && Math.abs(e.deltaY) < 30 ? .01 : .0022)), ...this.pos(e)); else if (this.v.single && !e.shiftKey && this.v.rects[this.v.cur].h * this.v.v.z <= this.v.H) { const t = performance.now(); if (t - (this.lw || 0) > 250) { this.lw = t; this.v.go(this.v.cur + Math.sign(e.deltaY)); } } else this.v.pan(-(e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : -e.deltaY * k); }
   // ---- ポインタの振り分け ----
   down(e) {
     if (!this.m.doc || e.target !== this.v.live) return; const s = this.pos(e), pen = e.pointerType === 'pen', touch = e.pointerType === 'touch';
-    this.closeEditor(); this.ui.closePopups(); this.stopInertia();
+    this.closeEditor(); this.ui.closePopups(); this.stopInertia(); if (touch && !this.touchSeen) { this.touchSeen = true; this.ui.seg(); }
     if (touch && (this.penDown || performance.now() - this.lastPen < 600)) return; // 手のひら
     try { this.v.live.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     if (pen) { if (!this.penSeen) { this.penSeen = true; this.ui.toolChanged(); } this.penDown = true; this.lastPen = performance.now(); if ([...this.ptr.values()].some((p) => p.touch)) this.dropTouches(); }
@@ -38,7 +38,7 @@ export class Tools {
   }
   touches() { return [...this.ptr.values()].filter((p) => p.touch); }
   dropTouches() { if (this.g) { const v = this.g.v0; if (['pan', 'pinch'].includes(this.g.k) && v && performance.now() - this.g.t < 400) { Object.assign(this.v.v, v); this.v.changed(); } this.cancel(); } for (const [k, p] of this.ptr) if (p.touch) this.ptr.delete(k); }
-  armHold(s) { clearTimeout(this.ht); if (this.poly) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g; this.cancel(); if (tap) this.ui.radial(s); }, HOLD); }
+  armHold(s) { clearTimeout(this.ht); if (this.poly) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (c) this.ui.app.checks.detail(c); else if (tap) this.ui.radial(s); }, HOLD); }
   move(e) {
     const p = this.ptr.get(e.pointerId), s = this.pos(e); if (e.pointerType === 'pen') this.lastPen = performance.now();
     if (!p) { this.hover = e.pointerType === 'touch' ? null : s; if (this.poly) this.poly.cur = this.snapPt(this.poly.p, s, e); if (this.poly || ['eraser', 'stamp'].includes(this.tool)) this.overlay(); else if (this.set.osnap && (POLY[this.tool] || SHAPES.includes(this.tool))) { const pg = this.hover && this.v.pageAt(...s); if (pg) this.osnap(pg, this.v.toPage(pg, ...s)); else this.sn = null; this.overlay(); } else this.cursor(s); return; }
@@ -49,14 +49,28 @@ export class Tools {
   }
   up(e, cancelled) {
     const p = this.ptr.get(e.pointerId); if (e.pointerType === 'pen') { this.penDown = false; this.lastPen = performance.now(); } if (!p) return; this.ptr.delete(e.pointerId); clearTimeout(this.ht); const g = this.g; if (!g) return;
-    if (g.k === 'pinch') { const t = this.touches(); if (t.length < 2) { this.g = null; if (t.length === 1) { const id = [...this.ptr].find(([, q]) => q.touch)[0]; this.g = { k: 'pan', id, last: t[0].s, moved: true, vel: [0, 0], t: performance.now() }; } } return; }
+    if (g.k === 'pinch') { const t = this.touches(); if (t.length < 2) { this.g = null; if (t.length === 1) { const id = [...this.ptr].find(([, q]) => q.touch)[0]; this.g = { k: 'pan', id, last: t[0].s, s0: t[0].s, moved: true, tr: [], t: performance.now() }; } } return; }
     if (g.id !== e.pointerId) return; if (cancelled) return this.cancel(); this.finish(this.pos(e), e);
   }
   cancel() { const g = this.g; this.g = null; clearTimeout(this.ht); clearTimeout(this.st2); if (g?.key && this.m.undoS.at(-1)?.key === g.key) { this.m.undo(); this.m.redoS.pop(); } if (g?.k === 'poly' && this.poly) { if (g.first) this.poly = null; else this.poly.cur = null; } this.overlay(); }
   startPinch() { const t = this.touches(); if (t.length < 2) return; const [a, b] = t; this.g = { k: 'pinch', c: G.mid(a.s, b.s), d: G.dist(a.s, b.s) || 1, v0: { ...this.v.v }, t: performance.now(), moved: true }; }
   pinch() { const [a, b] = this.touches(), g = this.g; if (!b) return; const c = G.mid(a.s, b.s), d = G.dist(a.s, b.s) || 1; this.v.v.x += c[0] - g.c[0]; this.v.v.y += c[1] - g.c[1]; const k = d / g.d; g.c = c; g.d = d; this.v.zoomAt(k, ...c); }
   stopInertia() { cancelAnimationFrame(this.ir); }
-  inertia(v) { const f = () => { v = [v[0] * .94, v[1] * .94]; if (Math.hypot(...v) < .4) return; this.v.pan(...v); this.ir = requestAnimationFrame(f); }; if (Math.hypot(...v) > 3) f(); }
+  inertia(v) { // v: px/ms。画面の更新間隔に関係なく同じ速さで減速する
+    let t = performance.now(); if (Math.hypot(...v) < .12) return; const f = () => { const n = performance.now(), d = Math.min(40, n - t); t = n; const x = this.v.v.x, y = this.v.v.y; if (d) { this.v.pan(v[0] * d, v[1] * d); if (this.v.v.x === x && this.v.v.y === y) return; const k = Math.exp(-d / 340); v = [v[0] * k, v[1] * k]; } if (Math.hypot(...v) > .02) this.ir = requestAnimationFrame(f); }; this.ir = requestAnimationFrame(f); }
+  glide(fn) { // fnで決めた位置まで滑らかに動かす
+    const V = this.v, a = { ...V.v }; fn(); const b = { ...V.v }, t0 = performance.now(), f = () => { const k = Math.min(1, (performance.now() - t0) / 240), e = 1 - (1 - k) ** 3; Object.assign(V.v, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z + (b.z - a.z) * e }); V.changed(); if (k < 1) this.ir = requestAnimationFrame(f); }; f(); }
+  panEnd(g, s) { // 指を離したとき: 横に払えばページ送り、それ以外は慣性で滑らせる
+    const now = performance.now(), T = g.tr.filter((q) => now - q[0] < 110), n = T.length, dt = n > 1 ? T[n - 1][0] - T[0][0] : 0; let v = dt > 4 && now - T[n - 1][0] < 60 ? [0, 1].map((i) => (T[n - 1][1][i] - T[0][1][i]) / dt) : [0, 0]; if (g.ax != null) v[1 - g.ax] = 0;
+    const V = this.v, d = [s[0] - g.s0[0], s[1] - g.s0[1]], i = V.current(), r = V.rects[i], z = V.v.z; if (g.touch && r) {
+      const fitW = r.w * z <= V.W + 2, fitH = r.h * z <= V.H + 2, a = fitW && Math.abs(d[0]) > Math.abs(d[1]) * 1.6 ? 0 : V.single && fitH && Math.abs(d[1]) > Math.abs(d[0]) * 1.6 ? 1 : -1;
+      if (a >= 0) { const go = Math.abs(d[a]) > V.W * .28 || (Math.abs(v[a]) > .35 && Math.abs(d[a]) > 24), j = i - Math.sign(d[a]), q = go && V.rects[j]; if (q && V.single) V.go(j); else this.glide(() => { if (q) { if (q.w * z > V.W + 2 || q.w * z < V.W * .55) V.fit(j); else V.go(j); } else { V.v.x = V.W / 2 - (r.x + r.w / 2) * z; if (V.single) V.v.y = V.H / 2 - (r.y + r.h / 2) * z; } }); return; } }
+    this.inertia(v);
+  }
+  checkAt(s, box) { const p = this.v.pageAt(...s); if (!p) return null; const q = this.v.toPage(p, ...s); return p.annots.find((a) => a.type === 'check' && a.role === 'item' && G.inPoly(q, S.boxPts(a)) && (!box || this.checkX(a, q) < a.size * 2.8)) || null; }
+  checkX(a, q) { return G.apply(G.inv(G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0)), q)[0] - a.x; }
+  checkTap(g, s) { // チェック項目のタップ。書くツールのときは□の上だけ
+    if (g.moved || !['pan', 'marquee', 'ink', 'poly', 'box', 'tap'].includes(g.k) || (g.k === 'poly' && !g.first)) return false; const c = this.checkAt(s, !['pan', 'marquee'].includes(g.k)); if (!c) return false; if (g.k === 'poly') { this.poly = null; this.ui.polyBar?.(false); } this.v.clearLive(); const x = this.checkX(c, this.v.toPage(this.v.pageAt(...s), ...s)); if (x > c.w * S.CK.memo && x < c.w * S.CK.date) this.ui.app.checks.detail(c); else this.ui.app.checks.cycle(c); this.overlay(); return true; }
   osnap(p, q, skip) { // 図面の線・書き込みの頂点へ吸着
     this.sn = null; if (!this.set.osnap) return q; const pg = this.m.page(p.id) || p, own = pg.annots.flatMap((a) => (skip?.has(a.id) ? [] : S.hasVerts(a) ? a.pts : ['rect', 'image'].includes(a.type) ? S.boxPts(a) : [])), h = nearest(this.ui.app.snapIndex(pg), own, q, 12 / this.v.v.z); if (h) this.sn = { p: pg, ...h }; return h ? h.q : q; }
   snapPt(p, s, e, from) { let q = this.v.toPage(p, ...s); const o = this.osnap(p, q); if (this.sn) return o; const a = from || this.poly?.pts.at(-1); if (a && ((e && e.shiftKey) || this.set.snap)) q = G.snap45(a, q); return q; }
@@ -64,9 +78,9 @@ export class Tools {
   // ---- ツール開始 ----
   begin(mode, s, e) {
     const id = e.pointerId, base = { id, s0: s, t: performance.now(), v0: { ...this.v.v } };
-    if (mode === 'hand') { this.g = { ...base, k: 'pan', last: s, vel: [0, 0] }; return; }
+    if (mode === 'hand') { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'select' || mode === 'lasso') return this.beginSelect(mode, s, e, base);
-    const p = this.poly?.p || this.v.pageAt(...s); if (!p) { this.g = { ...base, k: 'pan', last: s, vel: [0, 0] }; return; }
+    const p = this.poly?.p || this.v.pageAt(...s); if (!p) { this.g = { ...base, k: 'pan', last: s, tr: [[performance.now(), s]] }; return; }
     if (mode === 'laser') { this.g = { ...base, k: 'laser' }; this.trail.push([{ s, t: performance.now() }]); this.glow(); return; }
     let q = this.v.toPage(p, ...s);
     if (mode === 'pen' || mode === 'hl') { const st = this.st(mode), press = mode === 'pen' && st.press && e.pointerType === 'pen'; this.g = { ...base, k: 'ink', p, a: { id: S.uid(), type: 'ink', color: st.color, width: st.width, op: st.op, ...(mode === 'hl' ? { hl: true } : {}), ...(press ? { press } : {}), ...(mode === 'pen' && st.nib ? { nib: true } : {}), pts: [press ? [...q, e.pressure || .3] : q] }, press, last: s, sm: s, rule: this.ui.ruler?.edge(s), auto: st.auto };
@@ -78,7 +92,10 @@ export class Tools {
   step(s, e, evs) {
     const g = this.g, p = g.p;
     switch (g.k) {
-      case 'pan': { const d = [s[0] - g.last[0], s[1] - g.last[1]]; g.last = s; g.vel = [g.vel[0] * .6 + d[0] * .4, g.vel[1] * .6 + d[1] * .4]; g.lt = performance.now(); if (g.moved) this.v.pan(...d); break; }
+      case 'pan': {
+        const d = [s[0] - g.last[0], s[1] - g.last[1]], o = [s[0] - g.s0[0], s[1] - g.s0[1]].map(Math.abs); g.tr.push([performance.now(), s]); if (g.tr.length > 40) g.tr.shift(); if (!g.moved) break; g.last = s;
+        if (e.pointerType === 'touch') { g.touch = true; if (g.ax === undefined) g.ax = o[1] > o[0] * 2 ? 1 : o[0] > o[1] * 2 ? 0 : null; else if (g.ax != null && o[1 - g.ax] > 34 && o[1 - g.ax] > o[g.ax] * .35) g.ax = null; if (g.ax != null) d[1 - g.ax] = 0; } // まっすぐ払ったときは横ぶれしない
+        this.v.pan(...d); break; }
       case 'laser': this.trail.at(-1).push(...evs.map((c) => ({ s: this.pos(c), t: performance.now() }))); break;
       case 'ink': {
         if (g.shape) break; if (g.rule) { const o = this.v.toPage(p, ...g.rule(s)); g.a = { ...g.a, pts: [g.a.pts[0], g.press ? [...o, g.avg] : o] }; this.liveInk(); break; }
@@ -98,9 +115,9 @@ export class Tools {
   fromInk(a, R) { return { id: a.id, color: a.color, width: a.width, op: a.op, ...R }; }
   liveInk(e) { this.v.clearLive(); let a = this.g.shape || this.g.a; if (e?.getPredictedEvents && !this.g.straight && !this.g.shape && !this.g.rule) { const n = e.getPredictedEvents().slice(0, 2); if (n.length) a = { ...a, pts: [...a.pts, ...n.map((c) => { const q = this.v.toPage(this.g.p, ...this.pos(c)); return this.g.press ? [...q, a.pts.at(-1)[2]] : q; })] }; } this.v.livePage(this.g.p, S.shape(a, 0).prims); }
   finish(s, e) {
-    const g = this.g, p = g.p && (this.m.page(g.p.id) || g.p); this.g = null; clearTimeout(this.st2);
+    const g = this.g, p = g.p && (this.m.page(g.p.id) || g.p); this.g = null; clearTimeout(this.st2); if (this.checkTap(g, s)) return;
     switch (g.k) {
-      case 'pan': if (g.moved) { if (performance.now() - (g.lt || 0) < 60) this.inertia(g.vel); } else this.tap(s); break;
+      case 'pan': if (g.moved) this.panEnd(g, s); else this.tap(s); break;
       case 'ink': { let a = g.a; const R = !g.shape && g.auto && !g.straight && !g.rule && S.recognize(a.pts); if (R) g.shape = this.fromInk(a, R); if (g.shape) { this.m.add(p.id, g.shape); this.v.clearLive(); break; } const tol = .22 / this.v.v.z; this.m.add(p.id, { ...a, pts: S && G.simplify(a.pts, tol).map((q) => q.map((v) => Math.round(v * 1000) / 1000)) }); this.v.clearLive(); break; }
       case 'poly': this.polyUp(g, s, e); break;
       case 'box': this.boxUp(g, p, e); break;
@@ -171,7 +188,7 @@ export class Tools {
     return { ...b, type: g.mode === 'ellipse' ? 'ellipse' : 'rect', x, y, w, h, ...(g.mode === 'cloud' ? { cloud: true } : {}) };
   }
   up0(p) { return -p.rot * Math.PI / 180; } // 回転ページでも正立させる角度
-  place(mode, p, q) {
+  place(mode, p, q) { if (mode === 'ck') { const st = this.st('ck'), z = st.size; this.m.add(p.id, { id: S.uid(), type: 'polyline', color: st.color, op: st.op, width: Math.max(1, z * .14), pts: [[-.45, -.05], [-.1, .4], [.6, -.6]].map(([a, b]) => { const r = -p.rot * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); return [q[0] + z * (a * c - b * n), q[1] + z * (a * n + b * c)]; }) }); return; }
     if (mode === 'note') { const s = this.st('note'), a = { id: S.uid(), type: 'note', x: q[0] - 10, y: q[1] - 10, color: s.color, width: 1, text: '', t: Date.now() }; this.m.add(p.id, a); const c = G.apply(this.v.mat(p), q); this.ui.editNote(a, p, c, true); }
     else if (mode === 'audio') this.ui.recordAudio(p, q, this.st('audio').color);
     else if (mode === 'stamp') { const s = this.set.stamp; if (s) this.m.add(p.id, this.stampAnnot(s, p, q)); }

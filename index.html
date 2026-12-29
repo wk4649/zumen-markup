@@ -16,13 +16,13 @@
 <body>
 <main id="home">
   <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1>図面マークアップ</h1><p>図面はこの端末の中だけで扱います</p></div></header>
-  <div class="hb"><button id="open" class="primary">PDFを開く</button><button id="blank">白紙を作る</button></div>
+  <div class="hb"><button id="open" class="primary">PDFを開く</button><button id="blank">白紙を作る</button><button id="lists">チェックリスト</button></div>
   <h2>最近の図面</h2><div id="recent"></div>
 </main>
 <section id="editor" hidden>
   <header id="top"></header>
   <nav id="rail" aria-label="ツール"></nav>
-  <div id="stage"><canvas id="main"></canvas><canvas id="live" aria-label="図面"></canvas><div id="polybar" hidden></div><div id="ruler" hidden></div></div>
+  <div id="stage"><canvas id="main"></canvas><canvas id="live" aria-label="図面"></canvas><div id="polybar" hidden></div><div id="ruler" hidden></div><div id="seg" role="group" aria-label="指の動作" hidden></div></div>
   <div id="bar" role="toolbar" aria-label="線と色の設定"></div>
   <aside id="panel" hidden></aside>
 </section>

@@ -1,10 +1,12 @@
 // 書き込み1件 → 描画命令の列。画面(canvas)とPDF書き出しが同じ命令を描くため見た目が一致する。
 import * as G from './geom.js';
 
-export const TYPES = ['ink', 'line', 'polyline', 'polygon', 'rect', 'ellipse', 'text', 'note', 'image', 'stamp', 'measure', 'tmark', 'link', 'audio'];
-export const LABEL = { tmark: '文字マーク', link: 'リンク', audio: '音声メモ', ink: '手書き', line: '線', polyline: '連続線', polygon: '多角形', rect: '四角', ellipse: '円', text: '文字', note: '付箋', image: '画像', stamp: 'スタンプ', measure: '計測' };
+export const TYPES = ['ink', 'line', 'polyline', 'polygon', 'rect', 'ellipse', 'text', 'note', 'image', 'stamp', 'measure', 'tmark', 'link', 'audio', 'check'];
+export const LABEL = { check: 'チェック項目', tmark: '文字マーク', link: 'リンク', audio: '音声メモ', ink: '手書き', line: '線', polyline: '連続線', polygon: '多角形', rect: '四角', ellipse: '円', text: '文字', note: '付箋', image: '画像', stamp: 'スタンプ', measure: '計測' };
 export const MLABEL = { dist: '長さ', path: '連続長さ', area: '面積', angle: '角度', count: '個数' };
-export const isBox = (a) => ['rect', 'ellipse', 'text', 'image', 'stamp', 'link'].includes(a.type);
+export const isBox = (a) => ['rect', 'ellipse', 'text', 'image', 'stamp', 'link', 'check'].includes(a.type);
+// チェック項目(選択・消去の対象外。タップで結果を入れる)。memo/date は備考欄・確認欄の開始位置
+export const CK = { memo: .58, date: .84 }, CKST = ['未', '良', '要修正', '対象外'];
 export const isPin = (a) => a.type === 'note' || a.type === 'audio';
 export const hasVerts = (a) => ['line', 'polyline', 'polygon', 'measure'].includes(a.type); // 頂点を個別に動かせるもの
 export const canFill = (a) => ['rect', 'ellipse', 'polygon'].includes(a.type);
@@ -162,7 +164,7 @@ export function shape(a, mmpp = 0) {
     else b = G.bboxOf([[0, 0], [1, 0], [1, 1], [0, 1]].map((p) => G.apply(q.m, p)));
     box = box ? G.boxUnion(box, b) : b;
   }
-  if (a.memo && box) { const x = box[2], y = box[1], n = [[x, y - 8], [x + 9, y - 8], [x + 9, y - 1], [x + 4, y - 1], [x + 1, y + 2], [x + 1, y - 1], [x, y - 1]]; P.push({ d: poly(n, true), fill: '#ffd54a', stroke: '#5b4a00', width: .5, op: 1 }); box = G.boxUnion(box, G.bboxOf(n, .5)); }
+  if (a.memo && box && a.type !== 'check') { const x = box[2], y = box[1], n = [[x, y - 8], [x + 9, y - 8], [x + 9, y - 1], [x + 4, y - 1], [x + 1, y + 2], [x + 1, y - 1], [x, y - 1]]; P.push({ d: poly(n, true), fill: '#ffd54a', stroke: '#5b4a00', width: .5, op: 1 }); box = G.boxUnion(box, G.bboxOf(n, .5)); }
   const r = { mmpp, prims: P, box: box || [0, 0, 0, 0] }; cache.set(a, r); return r;
 }
 export const DASH = { '': '実線', dash: '破線', dot: '点線', long: '長い破線', dashdot: '一点鎖線', dashdot2: '二点鎖線' };
@@ -208,6 +210,19 @@ function build(a, mmpp) {
         P.push({ text: t, x: o[0], y: o[1], size: a.size, color: a.bold ? mix(a.color, op) : a.color, angle: a.angle || 0, op: a.bold ? 1 : op, ...F });
         for (const [on, dy] of [[a.ul, .16], [a.strike, -.32]]) if (on) P.push({ d: poly([[x, y + a.size * dy], [x + w, y + a.size * dy]].map((q) => G.apply(m, q))), stroke: a.color, width: Math.max(.5, a.size * .06), op });
       });
+      break;
+    }
+    case 'check': {
+      const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), { x, y, w, h, size: s } = a, T = (t, tx, ty, z, o = {}) => { if (!t) return; const q = G.apply(m, [tx, ty]); P.push({ text: t, x: q[0], y: q[1], size: z, color: a.color, angle: a.angle || 0, op: 1, ...o }); }, D = (l, o, c) => P.push({ d: poly(l.map((q) => G.apply(m, q)), c), op: 1, width: s * .06, ...o }), R = (b, o) => D(G.corners(b), o, true), fit = (t, z, mw) => Math.min(z, mw / Math.max(.1, textW(t, 1)));
+      const X1 = x + w * CK.memo, X2 = x + w * CK.date;
+      if (a.role === 'title') { const pw = textW(a.pg || '', s); T(a.text, x, y + s * 1.05, fit(a.text, s, w - pw - s), { bold: true }); T(a.pg, x + w - pw, y + s * 1.05, s, { bold: true, color: a.pg?.includes('要修正') ? '#c62828' : a.color }); T(a.name, x, y + s * 2.2, fit(a.name || '', s * .55, w), { color: '#5f6c7d' }); D([[x, y + h], [x + w, y + h]], { stroke: a.color, width: s * .1 }); break; }
+      if (a.role === 'head') { R([x, y, x + w, y + h], { fill: '#e3e9f1', stroke: '#8a96a6' }); const b = y + h / 2 + s * .36; T(a.text, x + s * .6, b, fit(a.text, s, w * CK.memo - s), { bold: true }); T('備考', X1 + s * .4, b, s * .8, { color: '#5f6c7d' }); T('確認', X2 + s * .4, b, s * .8, { color: '#5f6c7d' }); break; }
+      const st = a.st || 0, bs = s * 1.5, bx = x + s * .7, by = y + (h - bs) / 2, L = wrap(a.text, s, w * CK.memo - s * 3.2), y0 = y + (h - L.length * s * LH) / 2;
+      R([x, y, x + w, y + h], { fill: st === 2 ? '#fdeaea' : st === 1 ? '#f1faf3' : st === 3 ? '#f0f1f3' : '#ffffff', stroke: '#b4bdc9' }); for (const q of [X1, X2]) D([[q, y], [q, y + h]], { stroke: '#d6dce4' });
+      R([bx, by, bx + bs, by + bs], { fill: '#ffffff', stroke: '#1c2736', width: s * .1 }); L.forEach((t, i) => T(t, x + s * 2.8, y0 + s * (LH * i + 1.02), s, st === 3 ? { color: '#8a93a3' } : {}));
+      const pt = (l) => l.map(([u, v]) => [bx + bs * u, by + bs * v]), c = ['', '#0a8a3a', '#d01818', '#6b7686'][st]; if (st === 1) D(pt([[.14, .5], [.42, .82], [1.02, -.02]]), { stroke: c, width: s * .24, cap: 1 }); if (st === 2) { D(pt([[.18, .18], [.82, .82]]), { stroke: c, width: s * .24, cap: 1 }); D(pt([[.82, .18], [.18, .82]]), { stroke: c, width: s * .24, cap: 1 }); } if (st === 3) D(pt([[.2, .5], [.8, .5]]), { stroke: c, width: s * .24, cap: 1 });
+      if (a.memo) { const mw = X2 - X1 - s * .8; let z = s * .9, l; for (; ; z *= .88) { l = wrap(a.memo, z, mw); if (l.length * z * 1.25 <= h - s * .3 || z < s * .42) break; } const n = Math.max(1, Math.floor((h - s * .3) / (z * 1.25))); if (l.length > n) { l = l.slice(0, n); l[n - 1] = l[n - 1].slice(0, -1) + '…'; } l.forEach((t, i) => T(t, X1 + s * .4, y + (h - l.length * z * 1.25) / 2 + z * (1.25 * i + .98), z, { color: '#c62828' })); }
+      if (st && a.ct) { const d = new Date(a.ct), t = `${d.getMonth() + 1}/${d.getDate()}`, mw = x + w - X2 - s * .8; T(t, X2 + s * .4, y + h / 2 + (a.by ? -s * .1 : s * .3), s * .85); if (a.by) T(a.by, X2 + s * .4, y + h / 2 + s * .95, fit(a.by, s * .8, mw)); }
       break;
     }
     case 'note': {
@@ -359,9 +374,9 @@ export function scaleBy(a, anchor, sx, sy, angle, single) {
 export function sanitize(a) {
   if (!a || typeof a !== 'object' || !TYPES.includes(a.type)) return null;
   const num = (v) => typeof v === 'number' && isFinite(v), o = { id: uid(), type: a.type };
-  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs']) if (num(a[k])) o[k] = a[k];
+  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct']) if (num(a[k])) o[k] = a[k];
   for (const k of ['color', 'fill']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
-  for (const k of ['text', 'name', 'gid', 'asset', 'author', 'memo', 'url', 'to']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
+  for (const k of ['text', 'name', 'gid', 'asset', 'author', 'memo', 'url', 'to', 'cid', 'by', 'pg']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
   for (const k of ['hl', 'press', 'cloud', 'auto', 'border', 'nib', 'curve', 'bold', 'italic', 'ul', 'strike', 'fx', 'fy', 'redact']) if (a[k]) o[k] = true;
   if (a.dash && a.dash in DASH) o.dash = a.dash; if (a.unit in UNITS) o.unit = a.unit; if (a.au in AUNITS) o.au = a.au; if (a.hatch in HATCH) o.hatch = a.hatch; if (a.font === 'mincho') o.font = 'mincho'; if (['center', 'right'].includes(a.align)) o.align = a.align; if (['hl', 'ul', 'sq', 'st'].includes(a.mk)) o.mk = a.mk; if (Array.isArray(a.ends) && a.ends.length === 2 && a.ends.every((e) => e in ENDS)) o.ends = [...a.ends]; if (a.kind in MLABEL) o.kind = a.kind;
   const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
@@ -370,6 +385,7 @@ export function sanitize(a) {
   o.color ||= '#e02020'; if (o.type !== 'text' && !num(o.width)) o.width = 1;
   if (isBox(o) && ![o.x, o.y, o.w, o.h].every(num)) return null; if (isPin(o) && !(num(o.x) && num(o.y))) return null;
   if (!isBox(o) && !isPin(o) && !o.pts?.length) return null; if (o.type === 'measure' && !o.kind) return null;
+  if (o.type === 'check') { if (!o.cid || !(o.size > 0) || !['title', 'head', 'item'].includes(a.role)) return null; o.role = a.role; o.text ??= ''; if (o.role === 'item') o.st = [0, 1, 2, 3].includes(o.st) ? o.st : 0; }
   if (o.type === 'text') { o.text ??= ''; o.size ||= 12; } if (o.type === 'ink' && o.press) o.pts = o.pts.map((p) => [p[0], p[1], p[2] ?? .5]); if (o.type === 'tmark') { o.mk ||= 'hl'; o.pts.length -= o.pts.length % 4; if (!o.pts.length) return null; }
   return o;
 }

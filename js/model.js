@@ -36,7 +36,7 @@ export class Model extends EventTarget {
   }
   remove(ids) { this.mapAnnots(ids, () => null); }
   selected() { return this.pages.flatMap((p) => p.annots.filter((a) => this.sel.has(a.id)).map((a) => ({ a, p }))); }
-  select(ids, add) { const all = this.pages.flatMap((p) => p.annots), g = new Set(all.filter((a) => ids.includes(a.id) && a.gid).map((a) => a.gid)); if (!add) this.sel = new Set(); for (const i of ids) this.sel.add(i); for (const a of all) if (a.gid && g.has(a.gid)) this.sel.add(a.id); this.emit('select'); }
+  select(ids, add) { const all = this.pages.flatMap((p) => p.annots), ck = new Set(all.filter((a) => a.type === 'check').map((a) => a.id)); ids = ids.filter((i) => !ck.has(i)); const g = new Set(all.filter((a) => ids.includes(a.id) && a.gid).map((a) => a.gid)); if (!add) this.sel = new Set(); for (const i of ids) this.sel.add(i); for (const a of all) if (a.gid && g.has(a.gid)) this.sel.add(a.id); this.emit('select'); }
   order(front) { const pages = this.pages.map((p) => { const s = p.annots.filter((a) => this.sel.has(a.id)); if (!s.length) return p; const r = p.annots.filter((a) => !this.sel.has(a.id)); return { ...p, annots: front ? [...r, ...s] : [...s, ...r] }; }); this.commit(pages); }
   // 1段だけ前後へ
   step(front) { const pages = this.pages.map((p) => { if (!p.annots.some((a) => this.sel.has(a.id))) return p; const l = [...p.annots]; if (front) l.reverse(); for (let i = 1; i < l.length; i++) if (this.sel.has(l[i].id) && !this.sel.has(l[i - 1].id)) [l[i - 1], l[i]] = [l[i], l[i - 1]]; if (front) l.reverse(); return { ...p, annots: l }; }); this.commit(pages); }

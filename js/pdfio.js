@@ -1,6 +1,6 @@
 // PDFの読込(自アプリの書き込みを復元)と書き出し(標準注釈として保存)。pdf-lib使用。
 import * as G from './geom.js';
-import { shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, gridPrims, ITAL, BOLD } from './shapes.js';
+import { shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, CKST, gridPrims, ITAL, BOLD } from './shapes.js';
 import { mkPage, pageMatrix } from './model.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
@@ -121,6 +121,7 @@ export async function exportPdf(doc, getBytes, author = '', flat = false) {
   for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) loaded[s] = await parse(await getBytes(s));
   const srcs = Object.keys(loaded); let pdf, targets;
   if (srcs.length === 1 && loaded[srcs[0]].getPageCount() === doc.pages.length && doc.pages.every((p, i) => p.src && p.idx === i)) { pdf = loaded[srcs[0]]; targets = pdf.getPages(); } // 構成が元のまま → しおり等も保持
+  else if (srcs.length === 1 && ((l) => l.length === loaded[srcs[0]].getPageCount() && l.every((p, i) => p.idx === i))(doc.pages.filter((p) => p.src))) { pdf = loaded[srcs[0]]; targets = doc.pages.map((p, i) => (p.src ? pdf.getPage(i) : pdf.insertPage(i, [p.w, p.h]))); } // 白紙・チェックリストを足しただけ
   else {
     pdf = await PDFDocument.create(); const got = {};
     for (const s of srcs) { const use = doc.pages.filter((p) => p.src === s), c = await pdf.copyPages(loaded[s], use.map((p) => p.idx)); use.forEach((p, i) => { got[p.id] = c[i]; }); }
@@ -184,6 +185,7 @@ function standard(a, p, M, rect) { // PDF標準の注釈種別と属性
     case 'line': return st('Line', { L: flat(a.pts), LE: endsOf(a).map((e) => LEN[e]) });
     case 'polyline': return st('PolyLine', { Vertices: flat(a.pts), LE: endsOf(a).map((e) => LEN[e]) });
     case 'tmark': { const q = []; for (let i = 0; i + 3 < a.pts.length; i += 4) { const [bl, br, tr, tl] = a.pts.slice(i, i + 4); q.push(tl, tr, bl, br); } return { dict: { Subtype: { hl: 'Highlight', ul: 'Underline', sq: 'Squiggly', st: 'StrikeOut' }[a.mk], C, QuadPoints: flat(q) } }; }
+    case 'check': return { dict: { Subtype: 'Stamp', C, F: 196 }, contents: a.role === 'item' ? `[${CKST[a.st || 0]}] ${a.text}${a.memo ? ' / ' + a.memo : ''}` : a.text }; // 他ソフトで動かないよう固定
     case 'link': return { dict: { Subtype: 'Link', C, Border: [0, 0, 1], H: 'I' } };
     case 'audio': return { dict: { Subtype: 'FileAttachment', C, Name: 'Paperclip' }, contents: a.text || '音声メモ' };
     case 'polygon': return st('Polygon', { Vertices: flat(a.pts), ...IC, ...BE });

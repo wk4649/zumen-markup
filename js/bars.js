@@ -19,7 +19,7 @@ export class Bars {
   }
   place() {
     const s = $('#stage').getBoundingClientRect(), c = this.cfg, put = (el, f) => { if (!f) { el.style.left = el.style.top = el.style.maxWidth = ''; el.classList.remove('free'); return; } el.classList.add('free'); el.style.maxWidth = s.width - 12 + 'px'; const w = el.offsetWidth, h = el.offsetHeight; el.style.left = s.left + 6 + f[0] * Math.max(0, s.width - w - 12) + 'px'; el.style.top = s.top + 6 + f[1] * Math.max(0, s.height - h - 12) + 'px'; };
-    if (this.drag) return; put($('#rail'), c.rail === 'float' ? c.rf : null); put($('#bar'), c.bar);
+    if (this.drag) return; const B = $('#bar'); put($('#rail'), c.rail === 'float' ? c.rf : null); put(B, c.bar); $('#seg').style.bottom = !c.bar && B.childElementCount ? Math.max(12, s.bottom - B.getBoundingClientRect().top + 8) + 'px' : ''; 
   }
   grip(label, k) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'grip', title: label + '(ドラッグ) / メニュー(タップ)', innerHTML: icon('grip') }); b.setAttribute('aria-label', label); b.dataset.pop = 1; let d = null; const el = () => $('#' + k), dock = $('#dock');
