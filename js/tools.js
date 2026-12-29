@@ -146,7 +146,7 @@ export class Tools {
   }
   boxUp(g, p, e) {
     const w = Math.abs(g.q[0] - g.q0[0]), h = Math.abs(g.q[1] - g.q0[1]), x = Math.min(g.q[0], g.q0[0]), y = Math.min(g.q[1], g.q0[1]), big = Math.max(w, h) * this.v.v.z > 8;
-    if (g.mode === 'text') { const hit = !big && this.hitAt(g.s0, 2); if (hit?.a.type === 'text') this.editText(hit.p, hit.a); else this.newText(p, big ? [x, y] : g.q0, big && !p.rot ? w : 0); return; }
+    if (g.mode === 'text') { const hit = big ? null : this.hitAt(g.s0, 2); if (hit?.a.type === 'text') this.editText(hit.p, hit.a); else this.newText(p, big ? [x, y] : g.q0, big && !p.rot ? w : 0); return; }
     if (!big) return; const b = [x, y, x + w, y + h];
     if (g.mode === 'shot') return this.ui.app.snapshot(p, b); if (g.mode === 'link') return this.ui.newLink(p, b, this.st('link').color);
     if (g.mode.startsWith('t-')) return this.markText(p, b, g.mode.slice(2));
