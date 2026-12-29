@@ -2,6 +2,7 @@
 import * as H from './history.js';
 import { Side } from './split.js';
 import { refsDialog } from './refs.js';
+import { Co, coDialog } from './co.js';
 import { replaceDialog } from './replace.js';
 import { room } from './room.js';
 import { dueOf, remind, startRemind } from './remind.js';
@@ -41,8 +42,8 @@ class App {
     this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
     this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
-    this.side = new Side(this); this.m.addEventListener('change', () => { H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
-    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#refsb').onclick = () => this.refs(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
+    this.side = new Side(this); this.co = new Co(this); this.m.addEventListener('change', () => { H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
+    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#refsb').onclick = () => this.refs(); $('#cob').onclick = () => coDialog(this); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.key === ' ') this.t.space = false; }); addEventListener('paste', (e) => this.onPaste(e)); addEventListener('blur', () => { this.t.space = false; });
     addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); this.drop(e); });
@@ -80,9 +81,9 @@ class App {
   async show(doc, bytes) {
     this.side.close();
     this.v.reset(); for (const s in bytes) await this.v.load(s, bytes[s]); this.texts = new Map(); this.snaps = new Map(); this.links = new Map(); this.olc = null; $('#home').hidden = true; $('#editor').hidden = false; this.v.resize(); this.m.open(doc); this.v.layout(); this.ui.closePanel(); this.ui.q = ''; this.ui.psel.clear(); this.t.countId = null; this.ui.bars.apply(); this.t.use('hand'); this.v.fit(0); if (doc.view) { Object.assign(this.v.v, { z: doc.view.z }); this.v.cur = Math.min(doc.view.p, doc.pages.length - 1); if (this.v.single) { this.v.layout(); this.v.fit(this.v.cur); } else this.v.fit(this.v.cur); }
-    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this);
+    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this); this.co.open();
   }
-  async leave() { this.t.closeEditor(); this.side.close(); if (this.m.doc) await this.flush(true); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
+  async leave() { this.t.closeEditor(); this.side.close(); if (this.m.doc) await this.flush(true); await this.co.close(); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
   home() { return this.leave(); }
   async removeDoc(d) { if (await this.ui.confirm('一覧から削除', `「${d.name}」の、この端末内の書き込みデータを削除します。元に戻せません。\n元のPDFファイルや、書き出したPDFは消えません。`, '削除する', true)) { await DB.delDoc(d); this.recent(); } }
   async rename() { const n = await this.ui.ask('図面の名前', this.m.doc.name); if (n?.trim()) { this.m.doc.name = n.trim().replace(/[\\/:*?"<>|]/g, '_'); this.autosave(); this.ui.status(); } }
@@ -91,10 +92,10 @@ class App {
   autosave() { const d = this.m.doc; d.due = dueOf(d) || Date.now(); d.clean = false; this.pending = true; clearTimeout(this.as); this.as = setTimeout(() => this.flush(), 700); }
   flush(force) { clearTimeout(this.as); const d = this.m.doc; if (!d || (!this.pending && !force)) return Promise.resolve(); this.pending = false; const rec = { ...d, view: { z: this.v.v.z, p: this.v.current() } }; return (this.saving = (this.saving || Promise.resolve()).then(async () => { try { await DB.putDoc(rec); } catch (e) { if (e.name === 'DataCloneError') { rec.handle = null; await DB.putDoc(rec); } else throw e; } if (this.m.doc === d && (force || !d.thumb)) { const c = await this.v.thumb(d.pages.find((p) => p.src && !p.annots.some((a) => a.type === 'check')) || d.pages[0], 320).catch(() => null); if (c && this.m.doc === d) { d.thumb = c.toDataURL('image/jpeg', .7); await DB.putDoc({ ...rec, thumb: d.thumb }); } } }).catch((e) => { console.error(e); this.pending = true; this.ui.toast('端末内に保存できません。PDFとして保存してください', '保存', () => this.save()); })); }
   // ---- 書き出し ----
-  async build({ pages, flat, issue, print } = {}) {
+  async build({ pages, flat, issue, print, all } = {}) {
     this.t.endPoly(); this.t.closeEditor(); const has = (l) => l.some((p) => p.annots.some((a) => a.redact)), ids = pages?.map((p) => p.id);
     if (has(pages || this.m.pages)) { if (!await this.ui.confirm('墨消しを確定します', '黒く塗った範囲の下にある図面・文字を完全に消します。該当ページは画像に置き換わるため、そのページの文字検索はできなくなります。\nこの端末の中には元の図面が残ります。渡すときは、ここで作るPDFを使ってください。', '確定して作成', true)) { const e = new Error('中止しました'); e.name = 'AbortError'; throw e; } await this.redact(); }
-    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : this.m.doc; const fl = issue ? issue.flat : flat, D = await withMeans(this, ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, fl); return await IO.exportPdf(D, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, { ...(issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}), burnForeign: print }); } finally { this.ui.busy(''); } }
+    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : all ? this.co.merged() : this.m.doc; const fl = issue ? issue.flat : flat, D = await withMeans(this, ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, fl); return await IO.exportPdf(D, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, { ...(issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}), burnForeign: print }); } finally { this.ui.busy(''); } }
   // 墨消し: ページを画像化し、黒塗りの下を実際に消す
   async redact() {
     try {
@@ -139,9 +140,10 @@ class App {
       const at = Date.now(), b = await this.build(), w = await h.createWritable(); await w.write(b); await w.close(); d.handle = h; d.stamp = (await h.getFile()).lastModified; d.owOk = true; this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('保存できませんでした', (e.message || String(e)) + '\nファイルを他のソフトで開いている場合は閉じてください。書き込みはこの端末内に残っています。', [['閉じる', true, 'primary']]); }
   }
+  collab() { return coDialog(this); }
   refs() { return refsDialog(this); }
   history() { return H.historyDialog(this); }
-  async replace() { const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
+  async replace() { if (this.m.doc.co) return this.ui.dialog('共同作業中は差し替えられません', '図面が新しい版になったら、全員分を1つのPDFにしてから共同作業をやめ、新しい版で始めてください。', [['閉じる', null, 'primary']]); const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
   inspect() { return inspectDialog(this); }
   async issue() { const o = await issueDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async memoList() { const o = await memoDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
@@ -150,7 +152,7 @@ class App {
     const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => V.image(i)); return c;
   }
   async shareDialog(o = {}) {
-    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue, f = new File([b], this.file(o.issue ? tr('_出図') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if (r === 'ok' && !sub) this.done(at);
+    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue || o.all, f = new File([b], this.file(o.issue ? tr('_出図') : o.all ? tr('_全員分') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if (r === 'ok' && !sub) this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert(ok) { // ok: 確認済み。変換できたら true

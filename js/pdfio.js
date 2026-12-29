@@ -168,7 +168,7 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
       const std = standard(a, p, M, rect), contents = std.contents || a.memo || '', { asset, ...save } = a; if (a.type === 'link' && a.to) { const n = doc.pages.findIndex((q) => q.id === a.to); if (n < 0) continue; save.to = '#' + n; std.dict.Dest = [targets[n].ref, 'Fit']; }
       const data = ctx.register(ctx.flateStream(utf8.encode(JSON.stringify({ v: 1, R: p.R, view: p.view, rect, contents, a: save }, (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))));
       const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { if (a.plain) d.set(N('Border'), ctx.obj([0, 0, 0])); d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
-      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (author) d.set(N('T'), text(author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
+      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (a.author || author) d.set(N('T'), text(a.author || author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
       d.set(N(DATA), data); if (imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
       arr.push(ctx.register(d));
     }

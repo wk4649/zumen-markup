@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.25', d: '2026-12-29', ja: ['「共同作業」を追加。Boxなどの共有フォルダを使い、同じ図面に何人かで書き込めます(パソコン・Surface)', 'ほかの人の書き込みが名前つきで見えます。終わったら全員分を1つのPDFにできます', '共同作業の注意点を、始める画面と使い方に載せました'], vi: ['Thêm “Làm việc chung”: nhiều người ghi lên cùng bản vẽ qua thư mục chung như Box (máy tính, Surface)', 'Thấy ghi chú của người khác kèm tên. Cuối cùng gộp thành một PDF', 'Có lưu ý khi làm việc chung ở màn hình bắt đầu và phần hướng dẫn'], f: ['co', 'comerge', 'cosee'] },
   { v: '1.24', d: '2026-12-29', ja: ['「工事の資料」を追加。構造図や意匠図を工事ごとに登録し、図面と並べてすぐ開けます', '「くり抜いて貼る」を追加。並べた資料を囲むと、その絵が資料名・図番つきで図面に貼れます', 'ホームの図面の下に「しおりから再開」ボタンを追加。しおりを付けたページから開けます'], vi: ['Thêm “Tài liệu công trình”: đăng ký bản vẽ kết cấu, kiến trúc theo công trình và mở nhanh bên cạnh bản vẽ', 'Thêm “Cắt và dán”: khoanh vùng trên tài liệu để dán hình kèm tên tài liệu và số bản vẽ', 'Thêm nút “Tiếp tục từ dấu trang” dưới bản vẽ ở màn hình chính'], f: ['refs', 'cutpaste', 'resume'] },
   { v: '1.23', d: '2026-12-29', ja: ['長押し・右クリックのメニューに「しおり」を追加。一覧を出してそのページへ移動でき、付ける・直す・外すもできます'], vi: ['Menu nhấn giữ / chuột phải có thêm “Dấu trang”: xem danh sách để đến trang đó, thêm, sửa hoặc bỏ dấu trang'], f: ['bookmark'] },
   { v: '1.22', d: '2026-12-29', ja: ['書き込みの長押し・右クリックに「済にする」を追加。緑の印が付き、同じ色の残りの数が出ます', '書き込みの長押し・右クリックで、登録した色の意味を選んですぐ色を変えられます', '何もない所の長押し・右クリックで、よく使う言葉や、雲マークと指摘文をその場に置けます', '図面の文字の上で長押し・右クリックすると、同じ文字を全ページからさがせます'], vi: ['Nhấn giữ / chuột phải trên ghi chú có thêm “Đánh dấu đã xong”: hiện dấu xanh và số chỗ cùng màu còn lại', 'Nhấn giữ / chuột phải trên ghi chú để đổi ngay sang màu đã đăng ký ý nghĩa', 'Nhấn giữ / chuột phải ở chỗ trống để đặt từ có sẵn hoặc đám mây kèm ghi chú', 'Nhấn giữ / chuột phải trên chữ của bản vẽ để tìm chữ đó trong tất cả trang'], f: ['fin', 'recolor', 'cloudnote', 'findhere'] },
@@ -68,6 +69,17 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['資料を登録する', 'ホームか「…」の「工事の資料」→「新しい工事」で名前を付け、「資料を追加」でPDFを選びます。構造図・意匠図は名前から分けます。鉛筆のボタンで名前と種類を直せます', 'Đăng ký tài liệu', 'Ở màn hình chính hoặc “…” → “Tài liệu công trình” → “Công trình mới”, rồi “Thêm tài liệu” để chọn PDF. Loại bản vẽ được đoán từ tên tệp; bấm nút bút chì để sửa', 'refs'],
     ['くり抜いて図面に貼る', '資料を押すと並べて開きます。「くり抜いて貼る」を押し、見せたい所を囲むと、書いている図面の中央に貼られます。続けて矢印で場所を示せます', 'Cắt và dán lên bản vẽ', 'Chạm tài liệu để mở song song. Bấm “Cắt và dán”, khoanh chỗ cần chỉ ra; hình được dán vào giữa bản vẽ. Sau đó có thể vẽ mũi tên chỉ vị trí', 'cutpaste'],
     ['しおりから再開', 'しおりを付けた図面は、ホームに「しおりから再開」が出ます。しおりが2つ以上あるときは選べます', 'Tiếp tục từ dấu trang', 'Bản vẽ có dấu trang sẽ hiện nút “Tiếp tục từ dấu trang” ở màn hình chính. Nếu có nhiều dấu trang thì được chọn', 'resume'],
+  ] },
+  { t: ['共同作業', 'Làm việc chung'], l: [
+    ['始める', '図面を開いて「…」→「共同作業」。自分の名前を入れて「この図面で始める」を押し、Boxなどの共有フォルダを選びます。ブラウザが聞いてきたら「許可」を押します', 'Bắt đầu', 'Mở bản vẽ, “…” → “Làm việc chung”. Nhập tên, bấm “Bắt đầu với bản vẽ này” và chọn thư mục chung như Box. Khi trình duyệt hỏi, bấm “Cho phép”', 'co'],
+    ['参加する', 'ホームか「…」の「共同作業」→「参加する」で、始めた人と同じフォルダを選びます。図面は自動で開きます', 'Tham gia', 'Ở màn hình chính hoặc “…” → “Làm việc chung” → “Tham gia”, chọn cùng thư mục với người bắt đầu. Bản vẽ tự mở', 'cojoin'],
+    ['全員分を1つのPDFにする', '画面の上の「共同作業」を押すと、人ごとに表示を消したり、全員分を1つのPDFにしたりできます', 'Gộp thành một PDF', 'Bấm “Làm việc chung” ở phía trên để ẩn hiện từng người hoặc gộp của mọi người thành một PDF', 'comerge'],
+  ] },
+  { t: ['共同作業の注意点', 'Lưu ý khi làm việc chung'], l: [
+    ['見える人とフォルダ', 'フォルダに入れる人は全員、図面と書き込みを見られます。必要な人だけのフォルダを使い、中のファイルは名前を変えたり消したりしないでください。墨消しをしても、フォルダの図面には元の内容が残ります', 'Ai xem được và thư mục', 'Mọi người vào được thư mục đều xem được bản vẽ và ghi chú. Dùng thư mục chỉ có người cần thiết, đừng đổi tên hay xóa tệp bên trong. Dù bôi đen, bản vẽ trong thư mục vẫn còn nội dung gốc', 'cosee'],
+    ['遅れと手分け', 'ほかの人の書き込みは10〜15秒ほど遅れて出ます。同じ所を二人で直さないように、担当のページを先に決めてください。上の表示が「同期済み」になってから閉じます', 'Độ trễ và chia việc', 'Ghi chú của người khác hiện chậm khoảng 10–15 giây. Hãy chia trang trước để không sửa trùng. Đóng khi phía trên hiện “đã đồng bộ”', 'codelay'],
+    ['自分の分だけ', '直せるのも、ふつうの保存・印刷・出図に入るのも、自分の書き込みだけです。ページの追加・削除・回転も自分の画面だけに効きます。図面が新しい版になったら、新しく始めてください', 'Chỉ phần của mình', 'Chỉ sửa được ghi chú của mình; lưu, in, xuất thông thường cũng chỉ gồm phần đó. Thêm, xóa, xoay trang chỉ có hiệu lực trên màn hình của bạn. Có bản vẽ mới thì bắt đầu lại', 'coown'],
+    ['使える端末', 'Box Driveなどで共有フォルダを開けるパソコンとSurfaceの、ChromeかEdgeで使えます。iPad・iPhoneでは使えません', 'Thiết bị dùng được', 'Dùng được trên Chrome hoặc Edge của máy tính và Surface có mở thư mục chung. Không dùng được trên iPad, iPhone', 'codev'],
   ] },
   { t: ['図面を参照', 'Tra cứu bản vẽ'], l: [
     ['文字・線・円を押す', 'ツールの「図面を参照」を選んで押します。文字の高さ・幅、線の長さ・太さ、円の直径、色が出ます', 'Chạm vào chữ, nét, vòng tròn', 'Chọn “Tra cứu bản vẽ” rồi chạm. Hiện chiều cao, bề rộng chữ, chiều dài, độ dày nét, đường kính và màu', 'refer'],

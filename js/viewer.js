@@ -37,7 +37,7 @@ export class Viewer {
   reset() { this.gen++; this.job?.cancel?.(); for (const d of Object.values(this.docs)) d.loadingTask?.destroy(); this.docs = {}; for (const b of this.base.values()) free(b.c); for (const b of this.detail.values()) free(b.c); this.base.clear(); this.detail.clear(); this.imgs.clear(); this.failed.clear(); this.marks = []; this.cur = 0; }
   image(id) {
     let i = this.imgs.get(id); if (i) return i.ok ? i.im : null;
-    const u = this.m.doc?.assets[id]; if (!u) return null;
+    const u = this.m.doc?.assets[id] || this.more?.(id); if (!u) return null;
     const im = new Image(); i = { im, ok: false }; this.imgs.set(id, i); im.onload = () => { i.ok = true; this.draw(); }; im.src = u; return null;
   }
   // ---- 配置と座標 ----
@@ -87,7 +87,7 @@ export class Viewer {
       const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D); this.lines(c, p);
       for (const k of this.marks) if (k.pid === p.id) { c.fillStyle = k.on ? 'rgba(255,120,0,.5)' : 'rgba(255,215,0,.42)'; c.beginPath(); k.q.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.fill(); }
       for (const a of p.annots) { if (a.id === this.hidden) continue; const s = shape(a, p.mmpp); if (G.boxHit(s.box, vb)) paint(c, s.prims, (i) => this.image(i)); }
-      c.restore();
+      this.extra?.(c, p, vb); c.restore();
     }
   }
   lines(c, p) { const k = this.grid || (!p.src && p.bg); if (!k) return; const P = gridPrims(k, p.w, p.h); c.globalCompositeOperation = 'multiply'; paint(c, this.v.z < .35 && P.length > 2 ? P.slice(1) : P); c.globalCompositeOperation = 'source-over'; }
