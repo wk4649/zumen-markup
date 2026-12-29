@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.19', d: '2026-12-29', ja: ['「新しい版に差し替える」を追加。新しいPDFへ、前の書き込みを位置を合わせて移します', '「2画面で見る」を追加。一般図と詳細図のように、2つの図面を並べて見られます', 'ページ一覧に「図番で見る」を追加。図面番号を押すと、そのページへ飛びます', '「途中の状態」を追加。日付ごとに自動で残り、いつでも見たり戻したりできます'], vi: ['Thêm “Thay bằng bản mới”: chuyển ghi chú cũ sang PDF mới, tự căn vị trí', 'Thêm “Xem hai màn hình”: xem song song hai bản vẽ, ví dụ bản tổng thể và bản chi tiết', 'Danh sách trang có “Xem số bản vẽ”: chạm vào số để đến trang đó', 'Thêm “Các trạng thái đã lưu”: tự lưu theo ngày, xem hoặc khôi phục bất cứ lúc nào'], f: ['replace', 'split', 'number', 'history'] },
   { v: '1.18', d: '2026-12-29', ja: ['アプリの名前を「TF steelmark」に変えました。書き込みや設定はそのまま使えます'], vi: ['Đổi tên ứng dụng thành “TF steelmark”. Ghi chú và cài đặt vẫn dùng như cũ'], f: ['name'] },
   { v: '1.17', d: '2026-12-29', ja: ['最初の画面に、保存に使っている量と残りの目安を出しました。残りが少ないと赤くなって知らせます'], vi: ['Màn hình đầu hiện dung lượng đã dùng và phần còn lại (ước tính). Khi còn ít sẽ chuyển đỏ để báo'], f: ['room'] },
   { v: '1.16', d: '2026-12-29', ja: ['「色の意味」の表を、PDFと印刷の最初のページに入れられるようにしました。図面に重ならない空いている所に入ります', '図面の上の「色の意味」に「編集」を付け、長い文や改行も書けるようにしました', '30分以上PDFに保存していないと、注意が出るようにしました', '最初の画面の下に、書き込みが消えるおそれのある場合の注意を出しました'], vi: ['Bảng “Ý nghĩa màu” được đưa vào trang đầu của PDF và bản in, ở chỗ trống không đè lên bản vẽ', 'Thêm nút “Sửa” cho “Ý nghĩa màu”, viết được câu dài và xuống dòng', 'Nhắc khi hơn 30 phút chưa lưu thành PDF', 'Hiện lưu ý về các trường hợp có thể mất ghi chú ở cuối màn hình đầu'], f: ['meanpdf', 'mean', 'late', 'care'] },
@@ -47,6 +48,11 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['図面に付ける', '「…」→「チェックリスト」→「先頭に追加」。自動で付ける設定もあります', 'Thêm vào bản vẽ', '“…” → “Danh sách kiểm tra” → “Thêm vào đầu”. Có thể đặt tự động thêm', 'ckadd'],
     ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú', 'cktap'],
     ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác', 'ckshare']] },
+  { t: ['版の差し替えと2画面', 'Thay bản và hai màn hình'], l: [
+    ['新しい版に差し替える', '前の書き込みがある図面を開き、「…」→「新しい版に差し替える」で新しいPDFを選びます。図面番号と文字でページを合わせます。相手のページは選び直せます。前の版は「途中の状態」に残ります', 'Thay bằng bản mới', 'Mở bản vẽ đã có ghi chú, chọn “…” → “Thay bằng bản mới” rồi chọn PDF mới. Trang được khớp theo số bản vẽ và chữ, có thể chọn lại. Bản cũ được giữ trong “Các trạng thái đã lưu”', 'replace'],
+    ['2画面で見る', '「…」→「2画面で見る」。増えた画面の図面名を押すと、別のページや別のPDFを選べます。書き込むのは元の画面です。矢印のボタンで入れ替え、境目をドラッグで大きさを変えます', 'Xem hai màn hình', '“…” → “Xem hai màn hình”. Chạm tên ở khung bên để chọn trang hoặc PDF khác. Chỉ ghi ở màn hình chính. Dùng nút mũi tên để đổi chỗ, kéo đường giữa để đổi kích thước', 'split'],
+    ['図番で移動', 'ページ一覧の「図番で見る」か、「…」→「図番の一覧」。番号を押すとそのページへ飛びます。読み取りが違うときは鉛筆で直せます', 'Đến trang theo số bản vẽ', '“Xem số bản vẽ” trong danh sách trang hoặc “…” → “Danh sách số bản vẽ”. Chạm số để đến trang. Nếu đọc sai, sửa bằng nút bút chì', 'number'],
+    ['途中の状態に戻す', '「…」→「途中の状態」。「見る」で今の図面と並べて確かめ、「戻す」で戻せます。「今の状態を残す」で名前を付けて残せます', 'Khôi phục trạng thái', '“…” → “Các trạng thái đã lưu”. Nhấn “Xem” để so với bản hiện tại, “Khôi phục” để quay lại. Có thể đặt tên và lưu trạng thái hiện tại', 'history']] },
   { t: ['図面を参照', 'Tra cứu bản vẽ'], l: [
     ['文字・線・円を押す', 'ツールの「図面を参照」を選んで押します。文字の高さ・幅、線の長さ・太さ、円の直径、色が出ます', 'Chạm vào chữ, nét, vòng tròn', 'Chọn “Tra cứu bản vẽ” rồi chạm. Hiện chiều cao, bề rộng chữ, chiều dài, độ dày nét, đường kính và màu', 'refer'],
     ['間隔を測る', '「もう1つ選んで間隔を測る」のあと、別の線か円を押します。孔から板の端までの距離も測れます', 'Đo khoảng cách', 'Nhấn “Chọn thêm để đo khoảng cách” rồi chạm nét hoặc vòng tròn khác. Đo được từ lỗ đến mép tấm', 'gap']] },

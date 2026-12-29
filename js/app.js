@@ -1,4 +1,7 @@
 // 起動・ファイルの開閉・保存・ページ操作
+import * as H from './history.js';
+import { Side } from './split.js';
+import { replaceDialog } from './replace.js';
 import { room } from './room.js';
 import { dueOf, remind, startRemind } from './remind.js';
 import { withMeans } from './meanpdf.js';
@@ -37,7 +40,7 @@ class App {
     this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
     this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
-    this.m.addEventListener('change', () => { this.m.doc.updated = Date.now(); this.autosave(); });
+    this.side = new Side(this); this.m.addEventListener('change', () => { H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
     $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.key === ' ') this.t.space = false; }); addEventListener('paste', (e) => this.onPaste(e)); addEventListener('blur', () => { this.t.space = false; });
@@ -65,19 +68,20 @@ class App {
   async pickPdf() { const r = await this.getPdf(); if (r) this.openFile(...r); }
   fail(e) { console.error(e); this.ui.busy(''); const t = e.code === 'encrypted' ? 'このPDFはパスワードや編集制限で保護されています。発行元で保護を外したPDFを開いてください。' : e.name === 'QuotaExceededError' ? '端末の空き容量が足りません。不要な図面を一覧から削除してください。' : e.code === 'broken' ? 'PDFとして読み取れませんでした。ファイルが壊れているか、PDFではない可能性があります。' : 'エラー: ' + (e.message || e); return this.ui.dialog('開けませんでした', t, [['閉じる', true, 'primary']]); }
   async openFile(file, handle) {
-    try {
-      await this.ui.busy('図面を読み込んでいます'); const bytes = new Uint8Array(await file.arrayBuffer()), src = S.uid(), r = await IO.importPdf(bytes, src); await DB.putFile(src, r.bytes);
-      const doc = { id: S.uid(), name: file.name.replace(/\.pdf$/i, ''), sources: [src], pages: r.pages, assets: r.assets, foreign: r.foreign, handle: handle || null, stamp: file.lastModified, updated: Date.now(), exported: Date.now(), clean: true }, by = { [src]: r.bytes }; await this.checks.auto(doc, by);
-      await this.show(doc, by); await this.flush(true);
-    } catch (e) { await this.leave(); this.fail(e); }
+    try { await this.ui.busy('図面を読み込んでいます'); const { doc, by } = await this.makeDoc(file, handle); await this.show(doc, by); await this.flush(true); } catch (e) { await this.leave(); this.fail(e); }
+  }
+  async makeDoc(file, handle) { // PDF → この端末の中の図面
+      const bytes = new Uint8Array(await file.arrayBuffer()), src = S.uid(), r = await IO.importPdf(bytes, src); await DB.putFile(src, r.bytes);
+      const doc = { id: S.uid(), name: file.name.replace(/\.pdf$/i, ''), sources: [src], pages: r.pages, assets: r.assets, foreign: r.foreign, handle: handle || null, stamp: file.lastModified, updated: Date.now(), exported: Date.now(), clean: true }, by = { [src]: r.bytes }; await this.checks.auto(doc, by); return { doc, by };
   }
   async newBlank() { const doc = { id: S.uid(), name: tr('白紙') + ' ' + new Date().toLocaleDateString('ja-JP').replace(/\//g, '-'), sources: [], pages: [blankPage(1190.55, 841.89)], assets: {}, foreign: 0, handle: null, updated: Date.now(), exported: 0 }; await this.show(doc, {}); await this.flush(true); }
   async openStored(id) { try { await this.ui.busy('図面を開いています'); const doc = await DB.getDoc(id), b = {}; for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) { b[s] = await DB.getFile(s); if (!b[s]) throw new Error('保存データが見つかりません'); } await this.show(doc, b); } catch (e) { await this.leave(); this.fail(e); } }
   async show(doc, bytes) {
+    this.side.close();
     this.v.reset(); for (const s in bytes) await this.v.load(s, bytes[s]); this.texts = new Map(); this.snaps = new Map(); this.links = new Map(); this.olc = null; $('#home').hidden = true; $('#editor').hidden = false; this.v.resize(); this.m.open(doc); this.v.layout(); this.ui.closePanel(); this.ui.q = ''; this.ui.psel.clear(); this.t.countId = null; this.ui.bars.apply(); this.t.use('hand'); this.v.fit(0); if (doc.view) { Object.assign(this.v.v, { z: doc.view.z }); this.v.cur = Math.min(doc.view.p, doc.pages.length - 1); if (this.v.single) { this.v.layout(); this.v.fit(this.v.cur); } else this.v.fit(this.v.cur); }
-    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this);
+    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this);
   }
-  async leave() { this.t.closeEditor(); if (this.m.doc) await this.flush(true); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
+  async leave() { this.t.closeEditor(); this.side.close(); if (this.m.doc) await this.flush(true); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
   home() { return this.leave(); }
   async removeDoc(d) { if (await this.ui.confirm('一覧から削除', `「${d.name}」の、この端末内の書き込みデータを削除します。元に戻せません。\n元のPDFファイルや、書き出したPDFは消えません。`, '削除する', true)) { await DB.delDoc(d); this.recent(); } }
   async rename() { const n = await this.ui.ask('図面の名前', this.m.doc.name); if (n?.trim()) { this.m.doc.name = n.trim().replace(/[\\/:*?"<>|]/g, '_'); this.autosave(); this.ui.status(); } }
@@ -134,6 +138,8 @@ class App {
       const at = Date.now(), b = await this.build(), w = await h.createWritable(); await w.write(b); await w.close(); d.handle = h; d.stamp = (await h.getFile()).lastModified; d.owOk = true; this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('保存できませんでした', (e.message || String(e)) + '\nファイルを他のソフトで開いている場合は閉じてください。書き込みはこの端末内に残っています。', [['閉じる', true, 'primary']]); }
   }
+  history() { return H.historyDialog(this); }
+  async replace() { const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
   inspect() { return inspectDialog(this); }
   async issue() { const o = await issueDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async memoList() { const o = await memoDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
@@ -148,7 +154,7 @@ class App {
   async convert(ok) { // ok: 確認済み。変換できたら true
     if (!ok && !await this.ui.confirm('他ソフトの注釈を編集可能にする', '線・図形・手書き・文字の注釈を、このアプリの書き込みに変換します。見た目が少し変わることがあります。変換後は「元に戻す」で戻せません(元のPDFファイルは変わりません)。', '変換する')) return;
     try { await this.ui.busy('変換しています'); const d = this.m.doc, map = {}, by = {}; let n = 0, fo = 0; const used = [...new Set(d.pages.map((p) => p.src).filter(Boolean))]; for (const s of used) { const id = S.uid(), r = await IO.importPdf(await DB.getFile(s), id, true); map[s] = { id, pages: r.pages }; by[id] = r.bytes; n += r.converted; fo += r.foreign; await DB.putFile(id, r.bytes); Object.assign(d.assets, r.assets); }
-      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, clean: false, updated: Date.now() }; await this.show(doc, by); await this.flush(true); for (const s of old) await DB.delFile(s); this.ui.toast(`${n}件を編集可能にしました` + (fo ? `(${fo}件は表示のみ)` : '')); return true;
+      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, clean: false, updated: Date.now() }; await H.snap(this, 'before', { label: tr('変換する前') }); doc.sources = [...doc.sources, ...old]; await this.show(doc, by); await this.flush(true); this.ui.toast(`${n}件を編集可能にしました` + (fo ? `(${fo}件は表示のみ)` : '')); return true;
     } catch (e) { this.fail(e); }
   }
   // ---- 操作 ----

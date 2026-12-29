@@ -13,7 +13,7 @@ const free = (c) => { if (c) c.width = c.height = 0; };
 
 export class Viewer {
   constructor(model, stage) {
-    this.m = model; this.stage = stage; this.main = stage.querySelector('#main'); this.live = stage.querySelector('#live');
+    this.m = model; this.stage = stage; this.main = stage.querySelector('#main, .main'); this.live = stage.querySelector('#live, .live');
     this.ctx = this.main.getContext('2d'); this.lctx = this.live.getContext('2d');
     this.v = { x: 0, y: 0, z: 1 }; this.rects = []; this.docs = {}; this.base = new Map(); this.detail = new Map(); this.imgs = new Map(); this.failed = new Set();
     this.single = false; this.cur = 0; this.hidden = null; this.marks = []; this.onview = []; this.gen = 0;
