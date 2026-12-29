@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.15', d: '2026-12-29', ja: ['ページ一覧に「全選択」と各ページのチェック欄を付けました。まとめて回転・削除・抜き出しができます'], vi: ['Danh sách trang có “Chọn tất cả” và ô đánh dấu từng trang, xoay, xóa, tách nhiều trang cùng lúc'], f: ['psel'] },
   { v: '1.14', d: '2026-12-29', ja: ['「図面を参照」を追加。図面の文字・線・円を押すと、寸法や文字の高さが分かります', '2つを選ぶと、間隔や縁端距離を測れます。同じ大きさ・色で書くこともできます', '色の意味を図面の上に表示し、よく使う言葉を1回で書けるようにしました', 'ファイル名を「日付_図面名(担当)」で自動で付けます', '文字とボタンの大きさ、左利き用の配置、自分の写真の背景を選べます'], vi: ['Thêm “Tra cứu bản vẽ”: chạm vào chữ, nét, vòng tròn để xem kích thước và chiều cao chữ', 'Chọn hai đối tượng để đo khoảng cách. Có thể viết cùng cỡ và màu', 'Hiện ý nghĩa màu trên bản vẽ, ghi từ hay dùng bằng một lần chạm', 'Tự đặt tên tệp: ngày_tên bản vẽ(phụ trách)', 'Chọn được cỡ chữ và nút, bố trí tay trái, ảnh nền của bạn'], f: ['refer', 'gap', 'mean', 'fname', 'ksize'] },
   { v: '1.13', d: '2026-12-29', ja: ['「デザイン」で、画面の色20種類と背景の柄18種類を選べるようにしました', 'ボタンの形、文字の形、明るさも変えられます。図面や保存したPDFは変わりません'], vi: ['Mục “Giao diện”: chọn 20 màu màn hình và 18 họa tiết nền', 'Đổi được cả hình nút và độ sáng. Bản vẽ và PDF đã lưu không thay đổi'], f: ['design', 'dparts'] },
   { v: '1.12', d: '2026-12-29', ja: ['保存の画面と「…」メニューから印刷できるようにしました。ページも選べます'], vi: ['In được từ màn hình lưu và menu “…”, có thể chọn trang'], f: ['print'] },
@@ -35,6 +36,7 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['キーボード', 'Ctrl+Z/Y 取り消し・やり直し、Ctrl+C/V/D コピー・貼り付け・複製、Shift 水平垂直・正方形', 'Bàn phím', 'Ctrl+Z/Y hoàn tác / làm lại, Ctrl+C/V/D sao chép / dán / nhân bản, Shift giữ ngang dọc / hình vuông', 'keys']] },
   { t: ['バーとツールの並べ替え', 'Thanh và sắp xếp công cụ'], l: [
     ['バーの点々(⠿)', 'ドラッグで移動、タップで固定する位置を選びます', 'Các chấm (⠿) trên thanh', 'Kéo để di chuyển, chạm để chọn chỗ cố định', 'grip'],
+    ['ページをまとめて回転・削除', '右上のページ一覧で「全選択」か、各ページの左上にチェックを入れて「回転」などを押します。チェックがないときは表示中のページだけに効きます', 'Xoay, xóa nhiều trang', 'Trong danh sách trang, chọn “Chọn tất cả” hoặc đánh dấu từng trang rồi nhấn “Xoay”… Nếu không đánh dấu, chỉ áp dụng cho trang đang xem', 'psel'],
     ['ツールの並べ替え', '「…」メニューから開きます。ドラッグで順番、タップで出し入れ', 'Sắp xếp công cụ', 'Mở từ menu “…”. Kéo để đổi thứ tự, chạm để hiện / cất', 'sort'],
     ['星のボタン', '今の色・太さなどをお気に入りとしてバーに置きます', 'Nút ngôi sao', 'Đặt màu, độ dày hiện tại lên thanh làm mục yêu thích', 'star']] },
   { t: ['チェックリスト', 'Danh sách kiểm tra'], l: [
