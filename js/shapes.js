@@ -1,0 +1,281 @@
+// 書き込み1件 → 描画命令の列。画面(canvas)とPDF書き出しが同じ命令を描くため見た目が一致する。
+import * as G from './geom.js';
+
+export const TYPES = ['ink', 'line', 'polyline', 'polygon', 'rect', 'ellipse', 'text', 'note', 'image', 'stamp', 'measure'];
+export const LABEL = { ink: '手書き', line: '線', polyline: '連続線', polygon: '多角形', rect: '四角', ellipse: '円', text: '文字', note: '付箋', image: '画像', stamp: 'スタンプ', measure: '計測' };
+export const MLABEL = { dist: '長さ', path: '連続長さ', area: '面積', angle: '角度', count: '個数' };
+export const isBox = (a) => ['rect', 'ellipse', 'text', 'image', 'stamp'].includes(a.type);
+let n = 0;
+export const uid = () => Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ---- 文字幅: 英数はHelvetica/Arial、和文は全角=1em・半角カナ=0.5em ----
+const AFM = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+const LATIN1 = { 176: 400, 215: 584, 178: 333, 179: 333, 177: 584, 216: 778, 183: 278 };
+export const isLatin = (ch) => { const c = ch.charCodeAt(0); return (c >= 32 && c <= 126) || c in LATIN1; };
+export function charW(ch) { const c = ch.charCodeAt(0); return c >= 32 && c <= 126 ? AFM[c - 32] / 1000 : LATIN1[c] ? LATIN1[c] / 1000 : c >= 0xff61 && c <= 0xff9f ? .5 : 1; }
+export const textW = (s, size) => [...s].reduce((w, c) => w + charW(c), 0) * size;
+export function runs(s) { const r = []; for (const ch of s) { const l = isLatin(ch), e = r[r.length - 1]; if (e && e.latin === l) e.s += ch; else r.push({ latin: l, s: ch }); } return r; }
+export function wrap(text, size, width) {
+  const out = [];
+  for (const para of text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n')) {
+    if (!width) { out.push(para); continue; }
+    let line = '', w = 0;
+    for (const tok of para.match(/[!-~]+|[\s\S]/gu) || ['']) {
+      let tw = textW(tok, size);
+      if (w + tw > width + .01 && line) { out.push(line); line = ''; w = 0; if (tok === ' ') continue; }
+      if (tw > width) for (const ch of tok) { const cw = textW(ch, size); if (w + cw > width + .01 && line) { out.push(line); line = ''; w = 0; } line += ch; w += cw; }
+      else { line += tok; w += tw; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+export const PAD = 3, LH = 1.35;
+export function fitText(a) { // 内容に合わせて枠寸法を決め直す(左上を固定)
+  const width = a.auto ? 0 : Math.max(a.w - PAD * 2, a.size), lines = wrap(a.text, a.size, width);
+  const w = a.auto ? Math.max(a.size, ...lines.map((l) => textW(l, a.size))) + PAD * 2 : a.w, h = lines.length * a.size * LH + PAD * 2;
+  return keepTopLeft(a, w, h);
+}
+function keepTopLeft(a, w, h) {
+  const r = a.angle || 0, tl = G.apply(G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], r), [a.x, a.y]);
+  const k = Math.cos(r), s = Math.sin(r), cx = tl[0] + k * w / 2 - s * h / 2, cy = tl[1] + s * w / 2 + k * h / 2;
+  return { ...a, w, h, x: cx - w / 2, y: cy - h / 2 };
+}
+
+// ---- 経路 ----
+const K = .5522847;
+const poly = (p, closed) => { const o = p.map((q, i) => [i ? 'L' : 'M', q[0], q[1]]); if (closed) o.push(['Z']); return o; };
+const ellipse = (cx, cy, rx, ry) => [['M', cx + rx, cy], ['C', cx + rx, cy + K * ry, cx + K * rx, cy + ry, cx, cy + ry], ['C', cx - K * rx, cy + ry, cx - rx, cy + K * ry, cx - rx, cy],
+  ['C', cx - rx, cy - K * ry, cx - K * rx, cy - ry, cx, cy - ry], ['C', cx + K * rx, cy - ry, cx + rx, cy - K * ry, cx + rx, cy], ['Z']];
+const quad = (p, c, q) => ['C', p[0] + 2 / 3 * (c[0] - p[0]), p[1] + 2 / 3 * (c[1] - p[1]), q[0] + 2 / 3 * (c[0] - q[0]), q[1] + 2 / 3 * (c[1] - q[1]), q[0], q[1]];
+function smoothTo(p, o, start) { // 中点を通る滑らかな曲線
+  let cur = start;
+  for (let i = 1; i < p.length - 1; i++) { const m = i === p.length - 2 ? p[i + 1] : G.mid(p[i], p[i + 1]); o.push(quad(cur, p[i], m)); cur = m; }
+  if (p.length === 2) o.push(['L', p[1][0], p[1][1]]);
+}
+export function smooth(p) { const o = [['M', p[0][0], p[0][1]]]; if (p.length === 1) o.push(['L', p[0][0] + .01, p[0][1]]); else smoothTo(p, o, p[0]); return o; }
+export const pressW = (w, pr) => w * (.35 + 1.3 * Math.pow(pr, .8));
+function ribbon(pts, w) { // 筆圧つきの線を塗りつぶし輪郭にする
+  const o = []; let s = 0;
+  const seg = (p) => {
+    if (p.length === 1 || G.polyLen(p) < .05) { o.push(...ellipse(p[0][0], p[0][1], pressW(w, p[0][2]) / 2, pressW(w, p[0][2]) / 2)); return; }
+    const L = [], R = [];
+    p.forEach((q, i) => {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = G.dist(a, b) || 1, h = pressW(w, q[2]) / 2;
+      const nx = -(b[1] - a[1]) / l * h, ny = (b[0] - a[0]) / l * h; L.push([q[0] + nx, q[1] + ny]); R.unshift([q[0] - nx, q[1] - ny]);
+    });
+    const cap = (from, to, c) => { // 端の半円(from→to)
+      const ux = (from[1] - to[1]) / 2, uy = -(from[0] - to[0]) / 2, t = [c[0] + ux, c[1] + uy], k = K;
+      const f = [(from[0] - to[0]) / 2, (from[1] - to[1]) / 2];
+      o.push(['C', from[0] + ux * k, from[1] + uy * k, t[0] + f[0] * k, t[1] + f[1] * k, t[0], t[1]], ['C', t[0] - f[0] * k, t[1] - f[1] * k, to[0] + ux * k, to[1] + uy * k, to[0], to[1]]);
+    };
+    o.push(['M', L[0][0], L[0][1]]); smoothTo(L, o, L[0]); cap(L[L.length - 1], R[0], p[p.length - 1]); smoothTo(R, o, R[0]); cap(R[R.length - 1], L[0], p[0]); o.push(['Z']);
+  };
+  for (let i = 1; i < pts.length - 1; i++) { // 急な折れ点で分割(輪郭の裏返り防止)
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    if ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < .3 * G.dist(a, b) * G.dist(b, c)) { seg(pts.slice(s, i + 1)); s = i; }
+  }
+  seg(pts.slice(s));
+  return o;
+}
+export function cloud(p, r) {
+  if (G.signedArea(p) < 0) p = [...p].reverse();
+  const o = [['M', p[0][0], p[0][1]]];
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length], l = G.dist(a, b); if (l < .01) return;
+    const k = Math.max(1, Math.round(l / (r * 1.7))), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, h = l / k * .72;
+    for (let j = 0; j < k; j++) {
+      const s = [a[0] + ux * l * j / k, a[1] + uy * l * j / k], e = [a[0] + ux * l * (j + 1) / k, a[1] + uy * l * (j + 1) / k];
+      o.push(['C', s[0] + uy * h, s[1] - ux * h, e[0] + uy * h, e[1] - ux * h, e[0], e[1]]);
+    }
+  });
+  o.push(['Z']); return o;
+}
+const arrow = (tip, from, s) => { const l = G.dist(tip, from) || 1, ux = (tip[0] - from[0]) / l, uy = (tip[1] - from[1]) / l, b = [tip[0] - ux * s, tip[1] - uy * s]; return { tri: [tip, [b[0] - uy * s * .36, b[1] + ux * s * .36], [b[0] + uy * s * .36, b[1] - ux * s * .36]], base: [tip[0] - ux * s * .8, tip[1] - uy * s * .8] }; };
+
+// ---- 計測 ----
+const fmt = (v, d) => v.toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
+export function measureText(a, mmpp) {
+  const u = a.unit || 'mm', d = a.dec ?? (u === 'mm' ? 0 : 2), len = (pt) => mmpp ? fmt(pt * mmpp / (u === 'm' ? 1000 : 1), d) + ' ' + u : fmt(pt, 1) + ' pt';
+  if (a.kind === 'dist' || a.kind === 'path') return len(G.polyLen(a.pts));
+  if (a.kind === 'area') return mmpp ? fmt(G.polyArea(a.pts) * mmpp * mmpp / 1e6, a.dec ?? 2) + ' m²' : fmt(G.polyArea(a.pts), 0) + ' pt²';
+  if (a.kind === 'angle') return a.pts.length === 3 ? fmt(G.angleDeg(a.pts), 1) + '°' : '';
+  return (a.name ? a.name + ' ' : '') + a.pts.length + ' 個';
+}
+
+const cache = new WeakMap();
+// 戻り値 {prims, box}: prims = {d,stroke,fill,width,dash,op,mul,cap} | {text,x,y,size,color,angle} | {img,m}
+export function shape(a, mmpp = 0) {
+  const c = cache.get(a); if (c && c.mmpp === mmpp) return c;
+  const P = build(a, mmpp); let box = null;
+  for (const q of P) {
+    let b;
+    if (q.d) { const pts = []; for (const s of q.d) for (let i = 1; i < s.length; i += 2) pts.push([s[i], s[i + 1]]); b = G.bboxOf(pts, q.stroke ? q.width / 2 + .5 : .5); }
+    else if (q.text != null) { const m = G.rotAbout([q.x, q.y], q.angle || 0), w = textW(q.text, q.size); b = G.bboxOf([[q.x, q.y - q.size], [q.x + w, q.y - q.size], [q.x + w, q.y + q.size * .3], [q.x, q.y + q.size * .3]].map((p) => G.apply(m, p))); }
+    else b = G.bboxOf([[0, 0], [1, 0], [1, 1], [0, 1]].map((p) => G.apply(q.m, p)));
+    box = box ? G.boxUnion(box, b) : b;
+  }
+  const r = { mmpp, prims: P, box: box || [0, 0, 0, 0] }; cache.set(a, r); return r;
+}
+const dashOf = (a) => a.dash === 'dash' ? [a.width * 4 + 2, a.width * 2.5 + 2] : a.dash === 'dot' ? [.01, a.width * 2 + 1] : null;
+export const boxPts = (a) => { const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0); return G.corners([a.x, a.y, a.x + a.w, a.y + a.h]).map((p) => G.apply(m, p)); };
+const mapD = (d, m) => d.map((s) => { const o = [s[0]]; for (let i = 1; i < s.length; i += 2) o.push(...G.apply(m, [s[i], s[i + 1]])); return o; });
+const label = (t, at, size, color, P, ang = 0) => {
+  const w = textW(t, size), m = G.rotAbout(at, ang), h = size * 1.3;
+  P.push({ d: poly(G.corners([at[0] - w / 2 - 2, at[1] - h / 2, at[0] + w / 2 + 2, at[1] + h / 2]).map((p) => G.apply(m, p)), true), fill: '#ffffff', op: .82 });
+  const o = G.apply(m, [at[0] - w / 2, at[1] + size * .36]); P.push({ text: t, x: o[0], y: o[1], size, color, angle: ang, op: 1 });
+};
+function build(a, mmpp) {
+  const P = [], op = a.op ?? 1, st = { stroke: a.color, width: a.width, op, dash: dashOf(a), cap: 1 }, fill = a.fill || null;
+  switch (a.type) {
+    case 'ink':
+      if (a.hl) P.push({ d: a.pts.length === 2 ? poly(a.pts) : smooth(a.pts), stroke: a.color, width: a.width, op, mul: true, cap: 0 });
+      else if (a.press) P.push({ d: ribbon(a.pts, a.width), fill: a.color, op });
+      else P.push({ d: smooth(a.pts), ...st });
+      break;
+    case 'line': case 'polyline': {
+      const p = a.pts.map((q) => [...q]), s = Math.max(7, a.width * 4), n = p.length - 1, H = [];
+      if (n < 1) break;
+      if (a.arrow & 1) { const h = arrow(a.pts[n], a.pts[n - 1], s); H.push(h.tri); p[n] = h.base; }
+      if (a.arrow & 2) { const h = arrow(a.pts[0], a.pts[1], s); H.push(h.tri); p[0] = h.base; }
+      P.push({ d: poly(p), ...st, cap: H.length ? 0 : 1 }); H.forEach((t) => P.push({ d: poly(t, true), fill: a.color, op }));
+      break;
+    }
+    case 'polygon': P.push({ d: a.cloud ? cloud(a.pts, 6 + a.width * 2) : poly(a.pts, true), ...st, fill, fop: .3 }); break;
+    case 'rect': { const p = boxPts(a); P.push({ d: a.cloud ? cloud(p, 6 + a.width * 2) : poly(p, true), ...st, fill, fop: .3 }); break; }
+    case 'ellipse': P.push({ d: mapD(ellipse(a.x + a.w / 2, a.y + a.h / 2, a.w / 2, a.h / 2), G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0)), ...st, fill, fop: .3 }); break;
+    case 'text': {
+      const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), bp = boxPts(a);
+      if (a.leader) {
+        const c = [G.mid(bp[0], bp[1]), G.mid(bp[1], bp[2]), G.mid(bp[2], bp[3]), G.mid(bp[3], bp[0])].sort((p, q) => G.dist(p, a.leader) - G.dist(q, a.leader))[0];
+        const h = arrow(a.leader, c, 8); P.push({ d: poly([c, h.base]), stroke: a.color, width: 1.2, op, cap: 0 }, { d: poly(h.tri, true), fill: a.color, op });
+      }
+      if (fill || a.border) P.push({ d: poly(bp, true), stroke: a.border ? a.color : null, width: 1.2, fill, fop: 1, op });
+      wrap(a.text, a.size, a.auto ? 0 : Math.max(a.w - PAD * 2, a.size)).forEach((t, i) => { if (!t) return; const o = G.apply(m, [a.x + PAD, a.y + PAD + a.size * (LH * i + 1.02)]); P.push({ text: t, x: o[0], y: o[1], size: a.size, color: a.color, angle: a.angle || 0, op }); });
+      break;
+    }
+    case 'note': {
+      const { x, y } = a, s = 20;
+      P.push({ d: poly([[x, y], [x + s, y], [x + s, y + s * .68], [x + s * .5, y + s * .68], [x + s * .25, y + s], [x + s * .25, y + s * .68], [x, y + s * .68]], true), fill: a.color, stroke: '#5b4a00', width: .8, op, fop: 1 });
+      for (const k of [.2, .36, .5]) P.push({ d: poly([[x + 4, y + s * k], [x + s - 4, y + s * k]]), stroke: '#3a3000', width: 1, op, cap: 1 });
+      break;
+    }
+    case 'image': { const p = boxPts(a); P.push({ img: a.asset, op, m: [p[1][0] - p[0][0], p[1][1] - p[0][1], p[3][0] - p[0][0], p[3][1] - p[0][1], p[0][0], p[0][1]] }); break; }
+    case 'stamp': {
+      const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), put = (t, cx, cy, w, h) => { if (!t) return; const s = Math.min(h, w / Math.max(.1, textW(t, 1))), o = G.apply(m, [cx - textW(t, s) / 2, cy + s * .36]); P.push({ text: t, x: o[0], y: o[1], size: s, color: a.color, angle: a.angle || 0, op }); };
+      const cx = a.x + a.w / 2, cy = a.y + a.h / 2, lw = Math.min(a.w, a.h) * .035;
+      if (a.lines) { // 日付印
+        P.push({ d: mapD(ellipse(cx, cy, a.w / 2 - lw, a.h / 2 - lw), m), stroke: a.color, width: lw, op });
+        for (const k of [-1, 1]) { const y = cy + k * a.h * .15, hw = a.w / 2 * Math.sqrt(1 - .09) - lw; P.push({ d: poly([[cx - hw, y], [cx + hw, y]].map((p) => G.apply(m, p))), stroke: a.color, width: lw * .7, op }); }
+        put(a.lines[0], cx, cy - a.h * .28, a.w * .6, a.h * .2); put(a.lines[1], cx, cy, a.w * .82, a.h * .2); put(a.lines[2], cx, cy + a.h * .28, a.w * .6, a.h * .2);
+      } else { P.push({ d: poly(G.corners([a.x + lw, a.y + lw, a.x + a.w - lw, a.y + a.h - lw]).map((p) => G.apply(m, p)), true), stroke: a.color, width: lw * 2, op }); put(a.text, cx, cy, a.w * .84, a.h * .62); }
+      break;
+    }
+    case 'measure': {
+      const p = a.pts, n = p.length, s = a.size || 10, t = measureText(a, mmpp);
+      if (a.kind === 'count') {
+        const r = s * .8; p.forEach((q, i) => { P.push({ d: ellipse(q[0], q[1], r, r), fill: a.color, op }); const k = String(i + 1), z = Math.min(s, r * 1.7 / textW(k, 1)); P.push({ text: k, x: q[0] - textW(k, z) / 2, y: q[1] + z * .36, size: z, color: '#ffffff', angle: a.ta || 0, op: 1 }); });
+        break;
+      }
+      if (n < 2) break;
+      if (a.kind === 'area') { P.push({ d: poly(p, true), ...st, fill: a.color, fop: .16 }); if (n > 2) label(t, G.mid([0, 1].map((i) => Math.min(...p.map((q) => q[i]))), [0, 1].map((i) => Math.max(...p.map((q) => q[i])))), s, a.color, P, a.ta || 0); break; }
+      P.push({ d: poly(p), ...st, cap: 0 });
+      if (a.kind === 'angle') {
+        if (n < 3) break;
+        const r = Math.min(G.dist(p[0], p[1]), G.dist(p[2], p[1]), s * 2.6), A = Math.atan2(p[0][1] - p[1][1], p[0][0] - p[1][0]); let D = Math.atan2(p[2][1] - p[1][1], p[2][0] - p[1][0]) - A;
+        while (D > Math.PI) D -= 2 * Math.PI; while (D < -Math.PI) D += 2 * Math.PI;
+        P.push({ d: poly(Array.from({ length: 17 }, (_, i) => [p[1][0] + r * Math.cos(A + D * i / 16), p[1][1] + r * Math.sin(A + D * i / 16)])), stroke: a.color, width: a.width, op });
+        label(t, [p[1][0] + (r + s * 1.8) * Math.cos(A + D / 2), p[1][1] + (r + s * 1.2) * Math.sin(A + D / 2)], s, a.color, P, a.ta || 0); break;
+      }
+      const tick = (q, o) => { const l = G.dist(q, o) || 1, ux = -(o[1] - q[1]) / l * s * .5, uy = (o[0] - q[0]) / l * s * .5; P.push({ d: poly([[q[0] - ux, q[1] - uy], [q[0] + ux, q[1] + uy]]), stroke: a.color, width: a.width, op }); };
+      tick(p[0], p[1]); tick(p[n - 1], p[n - 2]);
+      if (a.kind === 'dist') { let an = Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) - (a.ta || 0); while (an > Math.PI / 2 + .001) an -= Math.PI; while (an < -Math.PI / 2 + .001) an += Math.PI; an += a.ta || 0; const c = G.mid(p[0], p[1]); label(t, [c[0] + Math.sin(an) * s * .95, c[1] - Math.cos(an) * s * .95], s, a.color, P, an); }
+      else label(t, [p[n - 1][0], p[n - 1][1] - s * 1.2], s, a.color, P, a.ta || 0);
+    }
+  }
+  return P;
+}
+
+// ---- 画面描画 ----
+const p2d = new WeakMap();
+function path2d(d) { let p = p2d.get(d); if (!p) { p = new Path2D(); for (const s of d) s[0] === 'M' ? p.moveTo(s[1], s[2]) : s[0] === 'L' ? p.lineTo(s[1], s[2]) : s[0] === 'C' ? p.bezierCurveTo(s[1], s[2], s[3], s[4], s[5], s[6]) : p.closePath(); p2d.set(d, p); } return p; }
+export const FONT = 'Arial, Helvetica, "Hiragino Sans", "BIZ UDGothic", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", "MS Gothic", sans-serif';
+export function paint(ctx, prims, getImg) {
+  for (const q of prims) {
+    ctx.save(); ctx.globalAlpha = q.op ?? 1;
+    if (q.mul) ctx.globalCompositeOperation = 'multiply';
+    if (q.d) {
+      const p = path2d(q.d);
+      if (q.fill) { ctx.globalAlpha = (q.op ?? 1) * (q.fop ?? 1); ctx.fillStyle = q.fill; ctx.fill(p); ctx.globalAlpha = q.op ?? 1; }
+      if (q.stroke) { ctx.strokeStyle = q.stroke; ctx.lineWidth = q.width; ctx.lineJoin = 'round'; ctx.lineCap = q.cap ? 'round' : 'butt'; ctx.setLineDash(q.dash || []); ctx.stroke(p); }
+    } else if (q.text != null) {
+      ctx.translate(q.x, q.y); ctx.rotate(q.angle || 0); ctx.fillStyle = q.color; const k = q.size / 100; ctx.scale(k, k); ctx.font = '100px ' + FONT; let x = 0;
+      for (const r of runs(q.text)) { if (r.latin) { ctx.fillText(r.s, x, 0); x += textW(r.s, 100); } else for (const ch of r.s) { ctx.fillText(ch, x, 0); x += charW(ch) * 100; } }
+    } else { const im = getImg && getImg(q.img); ctx.transform(...q.m); if (im) ctx.drawImage(im, 0, 0, 1, 1); else { ctx.fillStyle = '#9993'; ctx.fillRect(0, 0, 1, 1); } }
+    ctx.restore();
+  }
+}
+
+// ---- 当たり判定・変形 ----
+export function outline(a) { // 囲み選択の判定に使う代表点
+  if (a.type === 'note') return G.corners([a.x, a.y, a.x + 20, a.y + 20]);
+  return isBox(a) ? boxPts(a) : a.pts;
+}
+export function hit(a, p, tol, mmpp) {
+  const b = shape(a, mmpp).box; if (p[0] < b[0] - tol || p[0] > b[2] + tol || p[1] < b[1] - tol || p[1] > b[3] + tol) return false;
+  const t = tol + (a.width || 0) / 2;
+  switch (a.type) {
+    case 'ink': case 'line': case 'polyline': return G.pathDist(p, a.pts) <= t;
+    case 'polygon': return G.pathDist(p, a.pts, true) <= t + (a.cloud ? 5 : 0) || (!!a.fill && G.inPoly(p, a.pts));
+    case 'rect': { const q = boxPts(a); return G.pathDist(p, q, true) <= t + (a.cloud ? 5 : 0) || (!!a.fill && G.inPoly(p, q)); }
+    case 'ellipse': { const q = Array.from({ length: 32 }, (_, i) => G.apply(G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), [a.x + a.w / 2 * (1 + Math.cos(i * Math.PI / 16)), a.y + a.h / 2 * (1 + Math.sin(i * Math.PI / 16))])); return G.pathDist(p, q, true) <= t || (!!a.fill && G.inPoly(p, q)); }
+    case 'text': if (a.leader && G.pathDist(p, [a.leader, [a.x + a.w / 2, a.y + a.h / 2]]) <= tol) return true; // 引出線も対象
+    case 'image': case 'stamp': return G.inPoly(p, boxPts(a)) || G.pathDist(p, boxPts(a), true) <= tol;
+    case 'note': return true;
+    case 'measure': if (a.kind === 'count') return a.pts.some((q) => G.dist(p, q) <= (a.size || 10) * .8 + tol); if (G.pathDist(p, a.pts, a.kind === 'area') <= t) return true;
+      return shape(a, mmpp).prims.some((q) => q.fill === '#ffffff' && q.d && G.inPoly(p, q.d.filter((s) => s.length > 1).map((s) => [s[1], s[2]])));
+  }
+  return false;
+}
+// 剛体変換(回転+移動)
+export function moveBy(a, m) {
+  const r = Math.atan2(m[1], m[0]), o = { ...a };
+  if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
+  if (a.leader) o.leader = G.apply(m, a.leader);
+  if (isBox(a)) { const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]); o.x = c[0] - a.w / 2; o.y = c[1] - a.h / 2; if (Math.abs(r) > 1e-9) o.angle = (a.angle || 0) + r; }
+  if (a.type === 'note') { const c = G.apply(m, [a.x + 10, a.y + 10]); o.x = c[0] - 10; o.y = c[1] - 10; }
+  if (a.type === 'measure' && Math.abs(r) > 1e-9) o.ta = (a.ta || 0) + r;
+  return o;
+}
+// 枠frame={cx,cy,w,h,angle}の座標系で、anchorを固定してsx,sy倍
+export function scaleBy(a, anchor, sx, sy, angle, single) {
+  const R = G.rotAbout(anchor, angle), Q = G.rotAbout(anchor, -angle), S = [sx, 0, 0, sy, anchor[0] * (1 - sx), anchor[1] * (1 - sy)], m = G.mul(R, G.mul(S, Q)), u = Math.sqrt(Math.abs(sx * sy)), o = { ...a };
+  if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
+  if (a.leader && !single) o.leader = G.apply(m, a.leader);
+  if (a.type === 'note') { const c = G.apply(m, [a.x + 10, a.y + 10]); o.x = c[0] - 10; o.y = c[1] - 10; }
+  if (isBox(a)) {
+    const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]), rel = (a.angle || 0) - angle; let fx = u, fy = u;
+    if (Math.abs(Math.sin(rel)) < .01) { fx = sx; fy = sy; } else if (Math.abs(Math.cos(rel)) < .01) { fx = sy; fy = sx; }
+    if (a.type === 'text') { if (single && sx !== sy) { o.w = Math.max(a.size * 1.5, a.w * fx); o.auto = false; o.x = c[0] - o.w / 2; o.y = c[1] - a.h / 2; return fitText(o); } o.size = Math.max(2, a.size * u); o.w = a.w * u; o.h = a.h * u; o.x = c[0] - o.w / 2; o.y = c[1] - o.h / 2; return keepTopLeft(o, ...(({ w, h }) => [w, h])(fitText(o))); }
+    o.w = Math.max(1, a.w * Math.abs(fx)); o.h = Math.max(1, a.h * Math.abs(fy)); o.x = c[0] - o.w / 2; o.y = c[1] - o.h / 2;
+  }
+  return o;
+}
+// PDF内などから読んだ書き込みデータを検査(想定外の値を捨てる)
+export function sanitize(a) {
+  if (!a || typeof a !== 'object' || !TYPES.includes(a.type)) return null;
+  const num = (v) => typeof v === 'number' && isFinite(v), o = { id: uid(), type: a.type };
+  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't']) if (num(a[k])) o[k] = a[k];
+  for (const k of ['color', 'fill']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
+  for (const k of ['text', 'name', 'gid', 'asset', 'author']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
+  for (const k of ['hl', 'press', 'cloud', 'auto', 'border']) if (a[k]) o[k] = true;
+  if (['dash', 'dot'].includes(a.dash)) o.dash = a.dash; if (['mm', 'm'].includes(a.unit)) o.unit = a.unit; if (a.kind in MLABEL) o.kind = a.kind;
+  const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
+  if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2);
+  if (Array.isArray(a.lines)) o.lines = a.lines.slice(0, 3).map(String);
+  o.color ||= '#e02020'; if (o.type !== 'text' && !num(o.width)) o.width = 1;
+  if (isBox(o) && ![o.x, o.y, o.w, o.h].every(num)) return null; if (o.type === 'note' && !(num(o.x) && num(o.y))) return null;
+  if (!isBox(o) && o.type !== 'note' && !o.pts?.length) return null; if (o.type === 'measure' && !o.kind) return null;
+  if (o.type === 'text') { o.text ??= ''; o.size ||= 12; } if (o.type === 'ink' && o.press) o.pts = o.pts.map((p) => [p[0], p[1], p[2] ?? .5]);
+  return o;
+}
