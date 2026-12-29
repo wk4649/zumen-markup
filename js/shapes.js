@@ -166,7 +166,7 @@ export function shape(a, mmpp = 0) {
     else b = G.bboxOf([[0, 0], [1, 0], [1, 1], [0, 1]].map((p) => G.apply(q.m, p)));
     box = box ? G.boxUnion(box, b) : b;
   }
-  if (a.memo && box && a.type !== 'check') { const x = box[2], y = box[1], n = [[x, y - 8], [x + 9, y - 8], [x + 9, y - 1], [x + 4, y - 1], [x + 1, y + 2], [x + 1, y - 1], [x, y - 1]]; P.push({ d: poly(n, true), fill: '#ffd54a', stroke: '#5b4a00', width: .5, op: 1 }); box = G.boxUnion(box, G.bboxOf(n, .5)); }
+  if (a.memo && !a.quiet && box && a.type !== 'check') { const x = box[2], y = box[1], n = [[x, y - 8], [x + 9, y - 8], [x + 9, y - 1], [x + 4, y - 1], [x + 1, y + 2], [x + 1, y - 1], [x, y - 1]]; P.push({ d: poly(n, true), fill: '#ffd54a', stroke: '#5b4a00', width: .5, op: 1 }); box = G.boxUnion(box, G.bboxOf(n, .5)); }
   const r = { mmpp, prims: P, box: box || [0, 0, 0, 0] }; cache.set(a, r); return r;
 }
 export const DASH = { '': '実線', dash: '破線', dot: '点線', long: '長い破線', dashdot: '一点鎖線', dashdot2: '二点鎖線' };
@@ -379,7 +379,7 @@ export function sanitize(a) {
   for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct']) if (num(a[k])) o[k] = a[k];
   for (const k of ['color', 'fill']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
   for (const k of ['text', 'name', 'gid', 'asset', 'author', 'memo', 'url', 'to', 'cid', 'by', 'pg']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
-  for (const k of ['hl', 'press', 'cloud', 'auto', 'border', 'nib', 'curve', 'bold', 'italic', 'ul', 'strike', 'fx', 'fy', 'redact']) if (a[k]) o[k] = true;
+  for (const k of ['hl', 'press', 'cloud', 'auto', 'border', 'nib', 'curve', 'bold', 'italic', 'ul', 'strike', 'fx', 'fy', 'redact', 'quiet']) if (a[k]) o[k] = true;
   if (a.dash && a.dash in DASH) o.dash = a.dash; if (a.unit in UNITS) o.unit = a.unit; if (a.au in AUNITS) o.au = a.au; if (a.hatch in HATCH) o.hatch = a.hatch; if (a.font === 'mincho') o.font = 'mincho'; if (['center', 'right'].includes(a.align)) o.align = a.align; if (['hl', 'ul', 'sq', 'st'].includes(a.mk)) o.mk = a.mk; if (Array.isArray(a.ends) && a.ends.length === 2 && a.ends.every((e) => e in ENDS)) o.ends = [...a.ends]; if (a.kind in MLABEL) o.kind = a.kind;
   const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
   if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2);

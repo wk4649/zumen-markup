@@ -10,6 +10,7 @@ import * as IO from './pdfio.js';
 import { UIDEF, RADIAL, defLayout } from './bars.js';
 import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
+import { inspectDialog } from './inspectui.js';
 import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
 import { tr, raw, use, locale } from './i18n.js';
@@ -119,6 +120,7 @@ class App {
       const at = Date.now(), b = await this.build(), w = await h.createWritable(); await w.write(b); await w.close(); d.handle = h; d.stamp = (await h.getFile()).lastModified; d.owOk = true; this.done(at);
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('保存できませんでした', (e.message || String(e)) + '\nファイルを他のソフトで開いている場合は閉じてください。書き込みはこの端末内に残っています。', [['閉じる', true, 'primary']]); }
   }
+  inspect() { return inspectDialog(this); }
   async issue() { const o = await issueDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async crop(p, s, x0, y0, w, h) { // ページの一部(表示座標)を書き込みごと画像にする
     let c; if (p.src) c = await this.v.renderTo(p, s, x0, y0, w, h); else { c = document.createElement('canvas'); c.width = w * s; c.height = h * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }

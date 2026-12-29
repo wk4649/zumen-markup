@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.10', d: '2026-12-29', ja: ['文字と線の重なり、文字どうしの重なり、欄からのはみ出しを探せるようにしました(「…」→「重なり・ずれをチェック」)', '寸法の数字と、図に描かれた長さの食い違いを探せるようにしました', '確認して選んだ所に、雲マークとメモを自動で付けられます'], vi: ['Tìm chỗ chữ đè lên nét, chữ đè lên nhau, chữ tràn khỏi ô (“…” → “Kiểm tra chồng chéo, sai lệch”)', 'Tìm chỗ số kích thước khác với chiều dài vẽ trên hình', 'Tự thêm hình mây và ghi chú vào những chỗ bạn đã chọn'], f: ['overlap', 'mism', 'imemo'] },
   { v: '1.9', d: '2026-12-29', ja: ['使い方と更新履歴を、図で見て分かる形に作り直しました', 'ツールの説明に、描いたときの見本を付けました'], vi: ['Làm lại hướng dẫn và lịch sử cập nhật bằng hình minh họa', 'Thêm hình mẫu cho từng công cụ'], f: ['guide', 'tools'] },
   { v: '1.8', d: '2026-12-29', ja: ['色・種類・ページの条件で書き込みを選び、PDFに出図できるようにしました(「…」→「条件を選んで出図」)', '修正箇所に番号を付け、場所の画像と内容の一覧を先頭に付けられるようにしました'], vi: ['Chọn ghi chú theo màu, loại, trang để xuất PDF (“…” → “Xuất bản vẽ theo điều kiện”)', 'Đánh số chỗ cần sửa và thêm danh sách có ảnh vị trí và nội dung ở đầu'], f: ['issue', 'ilist'] },
   { v: '1.7', d: '2026-12-29', ja: ['サイトを開いたときに、パスワードを入力するようにしました', '自分の端末では、次回からの入力を省くこともできます'], vi: ['Cần nhập mật khẩu khi mở trang', 'Trên máy của mình có thể chọn không cần nhập ở lần sau'], f: ['lock', 'skip'] },
@@ -38,6 +39,9 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú', 'cktap'],
     ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác', 'ckshare']] },
   { t: ['保存・共有・計測', 'Lưu, chia sẻ, đo'], l: [
+    ['重なり・ずれをチェック', '「…」から開きます。線や文字の重なり、欄からのはみ出しを探し、拡大した画像の一覧で見せます', 'Kiểm tra chồng chéo, sai lệch', 'Mở từ “…”. Tìm chỗ chữ đè lên nét hoặc chữ khác, chữ tràn khỏi ô, rồi hiện danh sách ảnh phóng to', 'overlap'],
+    ['寸法と長さの食い違い', '図の縮尺を自動で読み取り、数字と描かれた長さを比べます。わざと縮めて描いた図も出ることがあります', 'Kích thước khác chiều dài vẽ', 'Tự đọc tỷ lệ của hình rồi so số với chiều dài vẽ. Hình cố ý vẽ rút ngắn cũng có thể bị báo', 'mism'],
+    ['見つけた所にメモを付ける', '一覧で正しいものだけを選ぶと、雲マークとメモが付きます。1回の「戻る」で全部取り消せます。スキャンした図面は調べられません', 'Ghi chú vào chỗ tìm được', 'Chọn những chỗ đúng trong danh sách để thêm hình mây và ghi chú. Bấm “Hoàn tác” một lần là bỏ hết. Không kiểm tra được bản quét', 'imemo'],
     ['条件を選んで出図', '「…」から開きます。赤だけ、文字だけなどを選んでPDFにします', 'Xuất bản vẽ theo điều kiện', 'Mở từ “…”. Chọn chỉ màu đỏ, chỉ chữ… để tạo PDF', 'issue'],
     ['修正箇所の番号と一覧', '「条件を選んで出図」で付きます。図面の番号と先頭の一覧が対応します。近くの書き込みは1か所にまとまります', 'Số và danh sách chỗ cần sửa', 'Có khi “Xuất bản vẽ theo điều kiện”. Số trên bản vẽ khớp với danh sách ở đầu. Ghi chú gần nhau gộp thành một chỗ', 'ilist'],
     ['焼き込んで書き出し', '書き込みを動かせない形のPDFにします', 'Xuất cố định', 'Tạo PDF mà ghi chú không di chuyển được', 'flat'],
