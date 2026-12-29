@@ -1,0 +1,50 @@
+// 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
+// 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
+export const NEWS = [
+  { v: '1.6', d: '2026-12-29', ja: ['日本語とベトナム語を切り替えられるようにしました', '使い方と更新履歴をアプリの中で見られるようにしました', 'ベトナム語の文字を、図面とPDFに正しく出せるようにしました'], vi: ['Có thể chuyển giữa tiếng Nhật và tiếng Việt', 'Xem hướng dẫn và lịch sử cập nhật ngay trong ứng dụng', 'Chữ tiếng Việt hiển thị đúng trên bản vẽ và trong PDF'] },
+  { v: '1.5', d: '2026-12-29', ja: ['「戻る・進む」を「移動/書く」の上に置き、どちらもドラッグで動かせるようにしました'], vi: ['Đặt nút “Hoàn tác / Làm lại” phía trên “Di chuyển / Vẽ”; cả hai đều kéo đi được'] },
+  { v: '1.4', d: '2026-12-29', ja: ['チェックリストを登録し、図面の先頭に付けられるようにしました', '指1本で上下左右に動かせる切替と、横に払うページ送りを追加しました', 'スマホで横のパネルが見えない不具合を直しました'], vi: ['Lưu danh sách kiểm tra và thêm vào đầu bản vẽ', 'Thêm chế độ di chuyển bằng 1 ngón và vuốt ngang để chuyển trang', 'Sửa lỗi không thấy bảng bên trên điện thoại'] },
+  { v: '1.3', d: '2026-12-29', ja: ['文字ツールでドラッグすると入力欄が出ない不具合を直しました'], vi: ['Sửa lỗi không hiện ô nhập khi kéo bằng công cụ chữ'] },
+  { v: '1.2', d: '2026-12-29', ja: ['線の不透明度、線の端の形、塗りと模様を追加しました', 'バーの移動とツールの並べ替えができるようにしました', '定規、図面への吸着、しおり、リンク、墨消し、CSV出力などを追加しました'], vi: ['Thêm độ đậm nét, hình đầu đường, màu tô và họa tiết', 'Có thể di chuyển thanh và sắp xếp công cụ', 'Thêm thước, bắt điểm, dấu trang, liên kết, bôi đen che, xuất CSV…'] },
+  { v: '1.0', d: '2026-12-29', ja: ['最初の版を公開しました'], vi: ['Phát hành phiên bản đầu tiên'] },
+];
+export const HELP = [ // [見出し, [[項目, 説明], …]] を日本語・ベトナム語の組で
+  { t: ['基本の流れ', 'Các bước cơ bản'], l: [
+    ['1. PDFを開く', '最初の画面で「PDFを開く」を押します。書き込みは自動でこの端末に残ります', '1. Mở PDF', 'Nhấn “Mở PDF” ở màn hình đầu. Ghi chú được tự động lưu trên máy này'],
+    ['2. 書き込む', 'ツールを選んで書きます。色・太さ・不透明度は下のバーで変えます', '2. Ghi chú', 'Chọn công cụ rồi vẽ. Đổi màu, độ dày, độ đậm ở thanh phía dưới'],
+    ['3. 保存する', '右上の「保存」でPDFにします。ほかのPDFソフトでも見られます', '3. Lưu', 'Nhấn “Lưu” ở góc trên bên phải để tạo PDF. Xem được bằng phần mềm PDF khác']] },
+  { t: ['指・ペン・マウスの操作', 'Thao tác bằng ngón tay, bút, chuột'], l: [
+    ['「移動/書く」', '指1本の動作を切り替えます。ドラッグで好きな場所へ動かせます', '“Di chuyển / Vẽ”', 'Đổi thao tác của 1 ngón tay. Kéo để đặt ở chỗ tùy ý'],
+    ['「戻る/進む」', '直前の操作を取り消し・やり直します。これもドラッグで動かせます', '“Hoàn tác / Làm lại”', 'Hủy hoặc làm lại thao tác vừa rồi. Cũng kéo đi được'],
+    ['移動で横に払う', '前後のページへ移ります(ページの横幅が画面に収まっているとき)', 'Vuốt ngang khi di chuyển', 'Sang trang trước / sau (khi chiều ngang trang vừa màn hình)'],
+    ['指2本', '移動と拡大・縮小', 'Hai ngón tay', 'Di chuyển và phóng to / thu nhỏ'],
+    ['長押し・右クリック', '円形メニューを開きます', 'Nhấn giữ / chuột phải', 'Mở menu tròn'],
+    ['ペンを止める', '線は直線に、囲みは円・四角に整います', 'Giữ yên bút', 'Nét thành đường thẳng, vòng kín thành tròn / chữ nhật'],
+    ['ペンの消しゴム側・横ボタン', '消しゴム・囲んで選択になります', 'Đầu tẩy / nút bên của bút', 'Thành tẩy / khoanh chọn'],
+    ['連続線・面積', '点をタップし、最後の点をもう一度タップすると終わります', 'Đường gấp khúc, diện tích', 'Chạm từng điểm, chạm lại điểm cuối để kết thúc'],
+    ['マウス', 'ホイールでスクロール、Ctrl+ホイールで拡大、スペース+ドラッグで移動', 'Chuột', 'Lăn để cuộn, Ctrl+lăn để phóng, Space+kéo để di chuyển'],
+    ['キーボード', 'Ctrl+Z/Y 取り消し・やり直し、Ctrl+C/V/D コピー・貼り付け・複製、Shift 水平垂直・正方形', 'Bàn phím', 'Ctrl+Z/Y hoàn tác / làm lại, Ctrl+C/V/D sao chép / dán / nhân bản, Shift giữ ngang dọc / hình vuông']] },
+  { t: ['バーとツールの並べ替え', 'Thanh và sắp xếp công cụ'], l: [
+    ['バーの点々(⠿)', 'ドラッグで移動、タップで固定する位置を選びます', 'Các chấm (⠿) trên thanh', 'Kéo để di chuyển, chạm để chọn chỗ cố định'],
+    ['ツールの並べ替え', '「…」メニューから開きます。ドラッグで順番、タップで出し入れ', 'Sắp xếp công cụ', 'Mở từ menu “…”. Kéo để đổi thứ tự, chạm để hiện / cất'],
+    ['星のボタン', '今の色・太さなどをお気に入りとしてバーに置きます', 'Nút ngôi sao', 'Đặt màu, độ dày hiện tại lên thanh làm mục yêu thích']] },
+  { t: ['チェックリスト', 'Danh sách kiểm tra'], l: [
+    ['登録', '最初の画面の「チェックリスト」で、1行に1項目ずつ書きます。■で始めると見出しです', 'Tạo', 'Ở “Danh sách kiểm tra” màn hình đầu, mỗi dòng ghi một mục. Bắt đầu bằng ■ là tiêu đề'],
+    ['図面に付ける', '「…」→「チェックリスト」→「先頭に追加」。自動で付ける設定もあります', 'Thêm vào bản vẽ', '“…” → “Danh sách kiểm tra” → “Thêm vào đầu”. Có thể đặt tự động thêm'],
+    ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú'],
+    ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác']] },
+  { t: ['保存・共有・計測', 'Lưu, chia sẻ, đo'], l: [
+    ['焼き込んで書き出し', '書き込みを動かせない形のPDFにします', 'Xuất cố định', 'Tạo PDF mà ghi chú không di chuyển được'],
+    ['計測', '先に縮尺を設定します。分からないときは「図面上で合わせる」で寸法の分かる線を指定', 'Đo', 'Đặt tỷ lệ trước. Nếu không rõ, chọn “Căn trên bản vẽ” và chỉ một đường đã biết kích thước'],
+    ['図面の扱い', '図面はこの端末の中だけで扱い、外部へは送りません', 'Xử lý bản vẽ', 'Bản vẽ chỉ được xử lý trong máy này, không gửi ra ngoài']] },
+];
+export const TOOLH = {
+  hand: ['指1本やマウスで図面を動かす。タップで付箋・リンク・音声を開く', 'Di chuyển bản vẽ. Chạm để mở giấy ghi chú, liên kết, ghi âm'], select: ['書き込みをタップで選び、動かす・直す', 'Chạm để chọn ghi chú rồi di chuyển, chỉnh sửa'], lasso: ['囲んだ書き込みをまとめて選ぶ', 'Khoanh để chọn nhiều ghi chú'],
+  pen: ['手書きする。筆圧・ボールペン・カリグラフィーを選べる', 'Vẽ tay. Chọn bút lực nhấn, bút bi hoặc thư pháp'], hl: ['下が透ける太い線を引く', 'Kẻ nét dày trong suốt'], eraser: ['書き込みを消す。1本ごと、またはなぞった所だけ', 'Xóa ghi chú: cả nét hoặc chỉ chỗ tẩy'],
+  text: ['タップかドラッグで文字を入れる', 'Chạm hoặc kéo để nhập chữ'], callout: ['矢印で場所を示す文字を入れる', 'Nhập chữ có mũi tên chỉ vị trí'], note: ['小さな付箋を置き、内容を書く', 'Đặt giấy ghi chú nhỏ và viết nội dung'], ck: ['タップした所にチェックの印を付ける', 'Đặt dấu tích tại chỗ chạm'], audio: ['音声を録音して図面に置く(最長3分)', 'Ghi âm và đặt lên bản vẽ (tối đa 3 phút)'], link: ['Webページやほかのページへのリンクを置く', 'Đặt liên kết đến trang web hoặc trang khác'],
+  line: ['まっすぐな線。線種・端の形・不透明度を変えられる', 'Đường thẳng. Đổi được kiểu nét, hình đầu đường, độ đậm'], arrow: ['矢印を引く', 'Kẻ mũi tên'], polyline: ['点を順にタップして折れ線を引く', 'Chạm từng điểm để kẻ đường gấp khúc'], curve: ['点を順にタップして、なめらかな曲線を引く', 'Chạm từng điểm để kẻ đường cong'],
+  rect: ['ドラッグで四角を描く', 'Kéo để vẽ chữ nhật'], ellipse: ['ドラッグで円・だ円を描く', 'Kéo để vẽ hình tròn / elip'], tri: ['ドラッグで三角形を描く', 'Kéo để vẽ tam giác'], rtri: ['ドラッグで直角三角形を描く', 'Kéo để vẽ tam giác vuông'], diamond: ['ドラッグでひし形を描く', 'Kéo để vẽ hình thoi'], penta: ['ドラッグで五角形を描く', 'Kéo để vẽ ngũ giác'], hex: ['ドラッグで六角形を描く', 'Kéo để vẽ lục giác'], star: ['ドラッグで星を描く', 'Kéo để vẽ ngôi sao'], barrow: ['ドラッグで太い矢印を描く', 'Kéo để vẽ mũi tên khối'], polygon: ['点を順にタップして多角形を描く', 'Chạm từng điểm để vẽ đa giác'],
+  cloud: ['修正箇所などを雲の形で囲む', 'Khoanh chỗ cần sửa bằng hình mây'], cloudpoly: ['点を順にタップして、自由な形の雲で囲む', 'Chạm từng điểm để khoanh mây tự do'], 't-hl': ['図面の文字をなぞって色を付ける', 'Kéo qua chữ để tô sáng'], 't-ul': ['図面の文字に下線を引く', 'Gạch chân chữ trong bản vẽ'], 't-sq': ['図面の文字に波線を引く', 'Gạch lượn sóng dưới chữ'], 't-st': ['図面の文字に取り消し線を引く', 'Gạch ngang chữ'], 't-copy': ['図面の文字をコピーする', 'Sao chép chữ trong bản vẽ'],
+  'm-dist': ['2点間の長さを測る', 'Đo chiều dài giữa 2 điểm'], 'm-path': ['折れ線の合計の長さを測る', 'Đo tổng chiều dài đường gấp khúc'], 'm-rect': ['四角で囲んだ面積を測る', 'Đo diện tích hình chữ nhật'], 'm-area': ['多角形の面積を測る', 'Đo diện tích đa giác'], 'm-angle': ['3点を指定して角度を測る', 'Chọn 3 điểm để đo góc'], 'm-count': ['タップした数を数える', 'Đếm số lần chạm'],
+  stamp: ['承認・確認済などの印や日付印を押す', 'Đóng dấu phê duyệt, xác nhận hoặc dấu ngày'], image: ['写真や画像を置く', 'Đặt ảnh lên bản vẽ'], laser: ['説明用の光る線。数秒で消える', 'Nét sáng để trình bày, tự biến mất'], shot: ['囲んだ範囲を画像にして、貼り付け・保存する', 'Chụp vùng chọn thành ảnh để dán hoặc lưu'], redact: ['見せたくない所を黒く塗る。保存時に下の内容ごと消える', 'Bôi đen chỗ cần giấu. Khi lưu, nội dung bên dưới bị xóa'],
+};

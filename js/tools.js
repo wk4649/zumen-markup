@@ -1,5 +1,6 @@
 // 入力(ペン・指・マウス)とツールの動作
 import * as G from './geom.js';
+import { tr } from './i18n.js';
 import * as S from './shapes.js';
 import { nearest } from './snap.js';
 export const POLY = { line: 2, arrow: 2, callout: 2, polyline: 1e9, curve: 1e9, polygon: 1e9, cloudpoly: 1e9, 'm-dist': 2, 'm-path': 1e9, 'm-area': 1e9, 'm-angle': 3, calib: 2 };
@@ -253,7 +254,7 @@ export class Tools {
   // ---- 文字入力 ----
   newText(p, q, w, leader) { const s = this.st('text'), a = { id: S.uid(), type: 'text', x: q[0], y: q[1] - (w ? 0 : s.size * .7), w: w || 10, h: 10, auto: !w, text: '', size: s.size, color: s.color, fill: s.fill, border: s.border || !!leader, op: s.op ?? 1, angle: 0, leader }; for (const k of ['fop', 'font', 'bold', 'italic', 'ul', 'strike', 'align']) if (s[k]) a[k] = s[k]; let f = S.fitText(a); if (p.rot) f = S.moveBy(f, G.rotAbout(q, this.up0(p))); this.editText(p, f, true); }
   editText(p, a, isNew) {
-    this.closeEditor(); const t = document.createElement('textarea'); t.className = 'inkedit'; t.value = a.text; t.spellcheck = false; t.setAttribute('aria-label', '文字入力'); this.v.stage.append(t); this.ed = { t, p, a, isNew }; if (!isNew) { this.v.hidden = a.id; this.v.draw(); }
+    this.closeEditor(); const t = document.createElement('textarea'); t.className = 'inkedit'; t.value = a.text; t.spellcheck = false; t.setAttribute('aria-label', tr('文字入力')); this.v.stage.append(t); this.ed = { t, p, a, isNew }; if (!isNew) { this.v.hidden = a.id; this.v.draw(); }
     this.m.select([]); t.oninput = () => { this.ed.a = S.fitText({ ...this.ed.a, text: t.value }); this.placeEditor(); }; t.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); this.closeEditor(); } }; this.placeEditor(); t.focus({ preventScroll: true }); this.ui.toolChanged();
   }
   placeEditor() { const E = this.ed; if (!E) return; const { t, a, p } = E; if (!this.v.rectOf(p.id)) return; const m = G.mul(G.mul(this.v.mat(p), G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0)), [1, 0, 0, 1, a.x, a.y]); Object.assign(t.style, { transform: `matrix(${m.join(',')})`, width: a.w + a.size * .6 + 'px', height: a.h + 'px', fontSize: a.size + 'px', lineHeight: S.LH, padding: S.PAD + 'px', color: a.color, fontFamily: a.font === 'mincho' ? S.MINCHO : S.FONT, fontWeight: a.bold ? 700 : 400, fontStyle: a.italic ? 'italic' : 'normal', textAlign: a.align || 'left', textDecoration: [a.ul && 'underline', a.strike && 'line-through'].filter(Boolean).join(' ') || 'none', background: a.fill || 'rgba(255,255,255,.85)', whiteSpace: a.auto ? 'pre' : 'pre-wrap' }); const vv = window.visualViewport; if (vv && vv.height < innerHeight - 120 && !E.shift) { const y = m[5]; if (y > vv.height * .55) { E.shift = true; this.v.v.y -= y - vv.height * .4; this.v.changed(); } } }

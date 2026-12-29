@@ -1,6 +1,7 @@
 // PDFの読込(自アプリの書き込みを復元)と書き出し(標準注釈として保存)。pdf-lib使用。
 import * as G from './geom.js';
-import { shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, CKST, gridPrims, ITAL, BOLD } from './shapes.js';
+import { isVn, vnGlyph } from './vn.js';
+import { baseW, shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, CKST, gridPrims, ITAL, BOLD } from './shapes.js';
 import { mkPage, pageMatrix } from './model.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
@@ -168,13 +169,18 @@ function content(q, M, used, font, gs, imgs) {
     if (q.fill) { g((q.op ?? 1) * (q.fop ?? 1), q.mul); o.push(`${hex(q.fill)} rg`, d, 'f'); }
     if (q.stroke) { g(q.op ?? 1, q.mul); o.push(`${hex(q.stroke)} RG ${f(q.width)} w 1 j ${q.cap ? 1 : 0} J [${(q.dash || []).map(f).join(' ')}] 0 d`, d, 'S'); }
   } else if (q.text != null) {
-    const c = Math.cos(q.angle || 0), s = Math.sin(q.angle || 0); g(q.op ?? 1); o.push(`${hex(q.color)} rg`, ...(q.bold ? [`${hex(q.color)} RG ${f(BOLD * q.size)} w 1 j [] 0 d`] : []), 'BT', ...(q.bold ? ['2 Tr'] : [])); let x = 0;
+    const c = Math.cos(q.angle || 0), s = Math.sin(q.angle || 0); g(q.op ?? 1); o.push(`${hex(q.color)} rg`, ...(q.bold ? [`${hex(q.color)} RG ${f(BOLD * q.size)} w 1 j [] 0 d`] : []), 'BT', ...(q.bold ? ['2 Tr'] : [])); let x = 0; const marks = [];
     for (const r of runs(q.text)) {
       const mi = q.font === 'mincho', k = r.latin ? (mi ? 'Tm' : 'Hv') : mi ? 'Mn' : 'Jp', m = G.mul(M, G.mul([c, s, -s, c, q.x, q.y], G.mul([1, 0, q.italic ? -ITAL : 0, 1, 0, 0], [1, 0, 0, -1, x, 0]))); font(k); used.Font[k] = true;
+      if (r.latin && [...r.s].some(isVn)) { // ベトナム語: 標準書体の字+線で描く記号。コピー・検索用に元の文字も入れる
+        const z = q.size / 1000; for (const ch of r.s) { const g0 = isVn(ch) ? vnGlyph(ch, mi, baseW(mi)) : { c: ch.charCodeAt(0), m: [] }, at = G.mul(M, G.mul([c, s, -s, c, q.x, q.y], G.mul([1, 0, q.italic ? -ITAL : 0, 1, 0, 0], [1, 0, 0, -1, x, 0]))), t = `/${k} ${f(q.size)} Tf ${at.map(f).join(' ')} Tm <${g0.c.toString(16).padStart(2, '0')}> Tj`;
+          o.push(g0.m.length ? `/Span <</ActualText <FEFF${ch.charCodeAt(0).toString(16).padStart(4, '0')}>>> BDC ${g0.hide ? '3 Tr ' : ''}${t}${g0.hide ? ` ${q.bold ? 2 : 0} Tr` : ''} EMC` : t); for (const l of g0.m) marks.push(`${f(l.w * z + (q.bold ? BOLD * q.size : 0))} w ${l.r ? 1 : 0} J ` + l.p.map((v, i) => `${G.apply(at, [v[0] * z, v[1] * z]).map(f).join(' ')} ${i ? 'l' : 'm'}`).join(' ') + ' S'); x += charW(ch, q.font) * q.size; }
+        continue;
+      }
       let h = ''; for (let i = 0; i < r.s.length; i++) h += r.s.charCodeAt(i).toString(16).padStart(r.latin ? 2 : 4, '0');
       o.push(`/${k} ${f(q.size)} Tf ${m.map(f).join(' ')} Tm <${h}> Tj`); for (const ch of r.s) x += charW(ch, q.font) * q.size;
     }
-    o.push('ET');
+    o.push('ET'); if (marks.length) o.push(`${hex(q.color)} RG 1 j [] 0 d`, ...marks);
   } else if (imgs[q.img]) { g(q.op ?? 1); const k = 'Im'; used.XObject[k] = imgs[q.img]; o.push(`${G.mul(M, G.mul(q.m, [1, 0, 0, -1, 0, 1])).map(f).join(' ')} cm /${k} Do`); }
   o.push('Q'); return o.join('\n');
 }

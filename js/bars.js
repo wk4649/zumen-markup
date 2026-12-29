@@ -1,4 +1,5 @@
 // バーの位置(移動・固定・浮かせる)、ツールの並べ替え、定規
+import { tr } from './i18n.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
 const $ = (s) => document.querySelector(s);
@@ -11,9 +12,10 @@ export class Bars {
   constructor(ui) { this.ui = ui; }
   get cfg() { return this.ui.set.ui[phone() ? 'm' : 'd']; }
   init() {
-    this.gripR = this.grip('ツールバーを移動', 'rail'); this.gripB = this.grip('設定バーを移動', 'bar'); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
+    this.grips(); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
     $('#rail').addEventListener('contextmenu', (e) => { if (e.target.closest('.fav')) return; e.preventDefault(); this.customize(); });
   }
+  grips() { this.gripR?.remove(); this.gripB?.remove(); this.gripR = this.grip('ツールバーを移動', 'rail'); this.gripB = this.grip('設定バーを移動', 'bar'); }
   apply() { // 設定 → 画面配置
     const E = $('#editor'), c = this.cfg, R = $('#rail'); E.dataset.rail = c.rail; R.classList.toggle('hz', c.rail === 'top' || c.rail === 'bottom' || (c.rail === 'float' && !c.rv)); E.dataset.size = this.ui.set.size; E.classList.toggle('wrap', !!c.wrap); E.classList.toggle('min', !!this.ui.set.barMin); this.place();
   }
@@ -29,7 +31,7 @@ export class Bars {
     e.addEventListener('click', (v) => { if (performance.now() - (this.skip ?? -1e9) < 80) { v.stopPropagation(); v.preventDefault(); } }, true); e.addEventListener('contextmenu', (v) => v.preventDefault());
   }
   grip(label, k) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'grip', title: label + '(ドラッグ) / メニュー(タップ)', innerHTML: icon('grip') }); b.setAttribute('aria-label', label); b.dataset.pop = 1; let d = null; const el = () => $('#' + k), dock = $('#dock');
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'grip', title: tr(label) + tr('(ドラッグ) / メニュー(タップ)'), innerHTML: icon('grip') }); b.setAttribute('aria-label', tr(label)); b.dataset.pop = 1; let d = null; const el = () => $('#' + k), dock = $('#dock');
     b.onpointerdown = (e) => { if (e.button) return; b.setPointerCapture(e.pointerId); const r = el().getBoundingClientRect(); d = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false }; };
     b.onpointermove = (e) => {
       if (!d) return; if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) return; d.on = this.drag = true; this.ui.closePopups(); el().classList.add('free', 'drag'); if (k === 'rail') { $('#editor').dataset.rail = 'float'; } const w = el().offsetWidth, h = el().offsetHeight; d.dx = Math.min(d.dx, w - 10); d.dy = Math.min(d.dy, h - 10); }
@@ -50,7 +52,7 @@ export class Bars {
   // ---- 並べ替え画面 ----
   customize() {
     const C = $('#cust'), { el, btn } = this.ui.kit, U = this.ui, S = U.set; U.closePopups(); C.hidden = false; let seps = 0;
-    const tile = (id) => { const i = U.item(id), t = el('button', { type: 'button', className: 'tile' + (id === 'sep' ? ' sep' : ''), 'data-id': id, title: i.label, 'aria-label': i.label, html: (id === 'sep' ? '<i></i>' : icon(i.icon)) + '<small></small>' }); t.lastChild.textContent = i.label; if (i.color) { const c = el('u'); c.style.background = i.color; t.append(c); } seps++; return t; };
+    const tile = (id) => { const i = U.item(id), t = el('button', { type: 'button', className: 'tile' + (id === 'sep' ? ' sep' : ''), 'data-id': id, title: i.label, 'aria-label': i.label, html: (id === 'sep' ? '<i></i>' : icon(i.icon)) + '<small></small>' }); t.lastChild.textContent = tr(i.label); if (i.color) { const c = el('u'); c.style.background = i.color; t.append(c); } seps++; return t; };
     const A = el('div', { className: 'tiles', 'data-area': 'on' }), B = el('div', { className: 'tiles off', 'data-area': 'off' }), R = el('div', { className: 'tiles' });
     const fill = () => { A.replaceChildren(...S.layout.map(tile)); const has = new Set(S.layout); B.replaceChildren(tile('sep'), ...U.allItems().filter((x) => !has.has(x)).map(tile)); };
     const save = () => { const l = [...A.children].map((t) => t.dataset.id); if (l.join() === S.layout.join()) return; S.layout = l; U.app.saveSet(); U.toolChanged(); fill(); };

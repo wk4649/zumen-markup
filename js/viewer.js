@@ -1,5 +1,6 @@
 // 表示: 画面サイズのcanvasに、低解像度の全体画像+見えている範囲だけの高解像度画像+書き込みを重ねる。
 import * as G from './geom.js';
+import { tr } from './i18n.js';
 import { shape, paint, gridPrims } from './shapes.js';
 import { dispSize } from './model.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
@@ -82,7 +83,7 @@ export class Viewer {
       c.save(); c.beginPath(); c.rect(x, y, r.w * z, r.h * z); c.clip(); c.imageSmoothingQuality = 'high';
       const b = this.base.get(this.key(p)); if (b) { b.t = performance.now(); c.drawImage(b.c, x, y, r.w * z, r.h * z); }
       const t = this.detail.get(p.id); if (t && t.key === this.key(p) && t.s > (b ? b.s : 0) && z * d > (b ? b.s : 0) * .9) c.drawImage(t.c, x + t.x * z, y + t.y * z, t.w * z, t.h * z);
-      if (!b && p.src) { c.fillStyle = '#8a93a3'; c.font = '14px sans-serif'; c.textAlign = 'center'; c.fillText(this.failed.has(this.key(p)) ? 'このページは表示できません' : '読み込み中…', x + r.w * z / 2, y + r.h * z / 2); }
+      if (!b && p.src) { c.fillStyle = '#8a93a3'; c.font = '14px sans-serif'; c.textAlign = 'center'; c.fillText(tr(this.failed.has(this.key(p)) ? 'このページは表示できません' : '読み込み中…'), x + r.w * z / 2, y + r.h * z / 2); }
       const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D); this.lines(c, p);
       for (const k of this.marks) if (k.pid === p.id) { c.fillStyle = k.on ? 'rgba(255,120,0,.5)' : 'rgba(255,215,0,.42)'; c.beginPath(); k.q.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.fill(); }
       for (const a of p.annots) { if (a.id === this.hidden) continue; const s = shape(a, p.mmpp); if (G.boxHit(s.box, vb)) paint(c, s.prims, (i) => this.image(i)); }

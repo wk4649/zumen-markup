@@ -15,15 +15,15 @@
 </head>
 <body>
 <main id="home">
-  <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1>図面マークアップ</h1><p>図面はこの端末の中だけで扱います</p></div></header>
-  <div class="hb"><button id="open" class="primary">PDFを開く</button><button id="blank">白紙を作る</button><button id="lists">チェックリスト</button></div>
-  <h2>最近の図面</h2><div id="recent"></div>
+  <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1 data-t="text">図面マークアップ</h1><p data-t="text">図面はこの端末の中だけで扱います</p></div><div id="lang"></div></header>
+  <div class="hb"><button id="open" class="primary" data-t="text">PDFを開く</button><button id="blank" data-t="text">白紙を作る</button><button id="lists" data-t="text">チェックリスト</button><button id="howto" data-t="text">使い方</button><button id="news" data-t="text">更新履歴</button></div>
+  <h2 data-t="text">最近の図面</h2><div id="recent"></div><p id="ver"></p>
 </main>
 <section id="editor" hidden>
   <header id="top"></header>
-  <nav id="rail" aria-label="ツール"></nav>
-  <div id="stage"><canvas id="main"></canvas><canvas id="live" aria-label="図面"></canvas><div id="polybar" hidden></div><div id="ruler" hidden></div><div id="hist" class="flt" role="group" aria-label="戻る・進む" hidden></div><div id="seg" class="flt" role="group" aria-label="指の動作" hidden></div></div>
-  <div id="bar" role="toolbar" aria-label="線と色の設定"></div>
+  <nav id="rail" data-t="aria-label" aria-label="ツール"></nav>
+  <div id="stage"><canvas id="main"></canvas><canvas id="live" data-t="aria-label" aria-label="図面"></canvas><div id="polybar" hidden></div><div id="ruler" hidden></div><div id="hist" data-t="aria-label" class="flt" role="group" aria-label="戻る・進む" hidden></div><div id="seg" data-t="aria-label" class="flt" role="group" aria-label="指の動作" hidden></div></div>
+  <div id="bar" data-t="aria-label" role="toolbar" aria-label="線と色の設定"></div>
   <aside id="panel" hidden></aside>
 </section>
 <div id="cust" hidden></div><div id="dock" hidden></div><div id="pop" hidden></div><div id="radial" hidden></div><div id="toast" role="status" hidden></div><div id="busy" hidden><div><i></i><span></span></div></div>

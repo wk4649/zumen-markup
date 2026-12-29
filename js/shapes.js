@@ -1,4 +1,5 @@
 // 書き込み1件 → 描画命令の列。画面(canvas)とPDF書き出しが同じ命令を描くため見た目が一致する。
+import { isVn, nfc, vnW } from './vn.js';
 import * as G from './geom.js';
 
 export const TYPES = ['ink', 'line', 'polyline', 'polygon', 'rect', 'ellipse', 'text', 'note', 'image', 'stamp', 'measure', 'tmark', 'link', 'audio', 'check'];
@@ -17,16 +18,17 @@ export const uid = () => Date.now().toString(36) + (n++).toString(36) + Math.ran
 const AFM = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const TIMES = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541];
 const LATIN1 = { 176: 400, 215: 584, 178: 333, 179: 333, 177: 584, 216: 778, 183: 278 };
-export const isLatin = (ch) => { const c = ch.charCodeAt(0); return (c >= 32 && c <= 126) || c in LATIN1; };
-export function charW(ch, font) { const c = ch.charCodeAt(0); return c >= 32 && c <= 126 ? (font === 'mincho' ? TIMES : AFM)[c - 32] / 1000 : LATIN1[c] ? LATIN1[c] / 1000 : c >= 0xff61 && c <= 0xff9f ? .5 : 1; }
-export const textW = (s, size, font) => [...s].reduce((w, c) => w + charW(c, font), 0) * size;
-export function runs(s) { const r = []; for (const ch of s) { const l = isLatin(ch), e = r[r.length - 1]; if (e && e.latin === l) e.s += ch; else r.push({ latin: l, s: ch }); } return r; }
+export const isLatin = (ch) => { const c = ch.charCodeAt(0); return (c >= 32 && c <= 126) || c in LATIN1 || isVn(ch); };
+export const baseW = (serif) => (ch) => (serif ? TIMES : AFM)[ch.charCodeAt(0) - 32];
+export function charW(ch, font) { const c = ch.charCodeAt(0); return c >= 32 && c <= 126 ? (font === 'mincho' ? TIMES : AFM)[c - 32] / 1000 : LATIN1[c] ? LATIN1[c] / 1000 : isVn(ch) ? vnW(ch, font === 'mincho', baseW(font === 'mincho')) / 1000 : c >= 0xff61 && c <= 0xff9f ? .5 : 1; }
+export const textW = (s, size, font) => [...nfc(s)].reduce((w, c) => w + charW(c, font), 0) * size;
+export function runs(s) { const r = []; for (const ch of nfc(s)) { const l = isLatin(ch), e = r[r.length - 1]; if (e && e.latin === l) e.s += ch; else r.push({ latin: l, s: ch }); } return r; }
 export function wrap(text, size, width, font) {
   const out = [];
-  for (const para of text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n')) {
+  for (const para of nfc(text).replace(/\r/g, '').replace(/\t/g, '    ').split('\n')) {
     if (!width) { out.push(para); continue; }
     let line = '', w = 0;
-    for (const tok of para.match(/[!-~]+|[\s\S]/gu) || ['']) {
+    for (const tok of para.match(/[!-~À-ÖØ-öø-\u024f\u1e00-\u1eff]+|[\s\S]/gu) || ['']) {
       let tw = textW(tok, size, font);
       if (w + tw > width + .01 && line) { out.push(line); line = ''; w = 0; if (tok === ' ') continue; }
       if (tw > width) for (const ch of tok) { const cw = textW(ch, size, font); if (w + cw > width + .01 && line) { out.push(line); line = ''; w = 0; } line += ch; w += cw; }
