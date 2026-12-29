@@ -12,11 +12,11 @@ export function colorName(c, names) { // 決まった色でなければ、近い
   if (names[c]) return tr(names[c]); const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; if (d < 30) return tr(hi < 80 ? '黒' : hi > 235 ? '白' : '灰');
   const h = (hi === v[0] ? (v[1] - v[2]) / d + 6 : hi === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4) % 6 * 60; return tr(h < 16 || h >= 345 ? '赤' : h < 45 ? '橙' : h < 70 ? '黄' : h < 165 ? '緑' : h < 200 ? '水色' : h < 255 ? '青' : h < 290 ? '紫' : '桃');
 }
-const target = (a) => a.type !== 'check' && !a.redact, NB = '#d01818';
+const target = (a) => a.type !== 'check' && !a.redact && !a.cut, NB = '#d01818';
 export function tally(pages) { const c = new Map(), k = new Map(); for (const p of pages) for (const a of p.annots) if (target(a)) { c.set(colorOf(a), (c.get(colorOf(a)) || 0) + 1); k.set(kindOf(a), (k.get(kindOf(a)) || 0) + 1); } return { colors: [...c].sort((a, b) => b[1] - a[1]), kinds: Object.keys(KINDS).filter((x) => k.has(x)).map((x) => [x, k.get(x)]) }; }
 // o: { colors:Set, kinds:Set, pages:'all'|'hit'|Set(番号), checks:bool } → 条件に合う書き込みだけのページ
 export function select(pages, o) {
-  return pages.map((p, i) => ({ ...p, no: i, annots: p.annots.filter((a) => (a.type === 'check' ? o.checks : a.redact || (o.colors.has(colorOf(a)) && o.kinds.has(kindOf(a))))) }))
+  return pages.map((p, i) => ({ ...p, no: i, annots: p.annots.filter((a) => (a.type === 'check' ? o.checks : a.redact || a.cut || (o.colors.has(colorOf(a)) && o.kinds.has(kindOf(a))))) }))
     .filter((p, i) => { const ck = pages[i].annots.some((a) => a.type === 'check'); if (ck && !p.src && !o.checks) return false; return o.pages === 'all' ? true : o.pages === 'hit' ? p.annots.some(target) || (ck && o.checks) : o.pages.has(i); });
 }
 // 近くにまとまった書き込み(手書きの1画ずつ、雲と文字など)を1か所として数える。並びは表示の上から下、左から右

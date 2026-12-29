@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.24', d: '2026-12-29', ja: ['「工事の資料」を追加。構造図や意匠図を工事ごとに登録し、図面と並べてすぐ開けます', '「くり抜いて貼る」を追加。並べた資料を囲むと、その絵が資料名・図番つきで図面に貼れます', 'ホームの図面の下に「しおりから再開」ボタンを追加。しおりを付けたページから開けます'], vi: ['Thêm “Tài liệu công trình”: đăng ký bản vẽ kết cấu, kiến trúc theo công trình và mở nhanh bên cạnh bản vẽ', 'Thêm “Cắt và dán”: khoanh vùng trên tài liệu để dán hình kèm tên tài liệu và số bản vẽ', 'Thêm nút “Tiếp tục từ dấu trang” dưới bản vẽ ở màn hình chính'], f: ['refs', 'cutpaste', 'resume'] },
   { v: '1.23', d: '2026-12-29', ja: ['長押し・右クリックのメニューに「しおり」を追加。一覧を出してそのページへ移動でき、付ける・直す・外すもできます'], vi: ['Menu nhấn giữ / chuột phải có thêm “Dấu trang”: xem danh sách để đến trang đó, thêm, sửa hoặc bỏ dấu trang'], f: ['bookmark'] },
   { v: '1.22', d: '2026-12-29', ja: ['書き込みの長押し・右クリックに「済にする」を追加。緑の印が付き、同じ色の残りの数が出ます', '書き込みの長押し・右クリックで、登録した色の意味を選んですぐ色を変えられます', '何もない所の長押し・右クリックで、よく使う言葉や、雲マークと指摘文をその場に置けます', '図面の文字の上で長押し・右クリックすると、同じ文字を全ページからさがせます'], vi: ['Nhấn giữ / chuột phải trên ghi chú có thêm “Đánh dấu đã xong”: hiện dấu xanh và số chỗ cùng màu còn lại', 'Nhấn giữ / chuột phải trên ghi chú để đổi ngay sang màu đã đăng ký ý nghĩa', 'Nhấn giữ / chuột phải ở chỗ trống để đặt từ có sẵn hoặc đám mây kèm ghi chú', 'Nhấn giữ / chuột phải trên chữ của bản vẽ để tìm chữ đó trong tất cả trang'], f: ['fin', 'recolor', 'cloudnote', 'findhere'] },
   { v: '1.21', d: '2026-12-29', ja: ['円形メニューを廃止しました。長押し・右クリックで出るのは、回転などのメニューだけです'], vi: ['Đã bỏ menu tròn. Nhấn giữ hoặc bấm chuột phải chỉ mở menu xoay, sửa…'], f: ['press'] },
@@ -63,6 +64,11 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['2画面で見る', '「…」→「2画面で見る」。増えた画面の図面名を押すと、別のページや別のPDFを選べます。書き込むのは元の画面です。矢印のボタンで入れ替え、境目をドラッグで大きさを変えます', 'Xem hai màn hình', '“…” → “Xem hai màn hình”. Chạm tên ở khung bên để chọn trang hoặc PDF khác. Chỉ ghi ở màn hình chính. Dùng nút mũi tên để đổi chỗ, kéo đường giữa để đổi kích thước', 'split'],
     ['図番で移動', 'ページ一覧の「図番で見る」か、「…」→「図番の一覧」。番号を押すとそのページへ飛びます。読み取りが違うときは鉛筆で直せます', 'Đến trang theo số bản vẽ', '“Xem số bản vẽ” trong danh sách trang hoặc “…” → “Danh sách số bản vẽ”. Chạm số để đến trang. Nếu đọc sai, sửa bằng nút bút chì', 'number'],
     ['途中の状態に戻す', '「…」→「途中の状態」。「見る」で今の図面と並べて確かめ、「戻す」で戻せます。「今の状態を残す」で名前を付けて残せます', 'Khôi phục trạng thái', '“…” → “Các trạng thái đã lưu”. Nhấn “Xem” để so với bản hiện tại, “Khôi phục” để quay lại. Có thể đặt tên và lưu trạng thái hiện tại', 'history']] },
+  { t: ['工事の資料とくり抜き', 'Tài liệu công trình và cắt hình'], l: [
+    ['資料を登録する', 'ホームか「…」の「工事の資料」→「新しい工事」で名前を付け、「資料を追加」でPDFを選びます。構造図・意匠図は名前から分けます。鉛筆のボタンで名前と種類を直せます', 'Đăng ký tài liệu', 'Ở màn hình chính hoặc “…” → “Tài liệu công trình” → “Công trình mới”, rồi “Thêm tài liệu” để chọn PDF. Loại bản vẽ được đoán từ tên tệp; bấm nút bút chì để sửa', 'refs'],
+    ['くり抜いて図面に貼る', '資料を押すと並べて開きます。「くり抜いて貼る」を押し、見せたい所を囲むと、書いている図面の中央に貼られます。続けて矢印で場所を示せます', 'Cắt và dán lên bản vẽ', 'Chạm tài liệu để mở song song. Bấm “Cắt và dán”, khoanh chỗ cần chỉ ra; hình được dán vào giữa bản vẽ. Sau đó có thể vẽ mũi tên chỉ vị trí', 'cutpaste'],
+    ['しおりから再開', 'しおりを付けた図面は、ホームに「しおりから再開」が出ます。しおりが2つ以上あるときは選べます', 'Tiếp tục từ dấu trang', 'Bản vẽ có dấu trang sẽ hiện nút “Tiếp tục từ dấu trang” ở màn hình chính. Nếu có nhiều dấu trang thì được chọn', 'resume'],
+  ] },
   { t: ['図面を参照', 'Tra cứu bản vẽ'], l: [
     ['文字・線・円を押す', 'ツールの「図面を参照」を選んで押します。文字の高さ・幅、線の長さ・太さ、円の直径、色が出ます', 'Chạm vào chữ, nét, vòng tròn', 'Chọn “Tra cứu bản vẽ” rồi chạm. Hiện chiều cao, bề rộng chữ, chiều dài, độ dày nét, đường kính và màu', 'refer'],
     ['間隔を測る', '「もう1つ選んで間隔を測る」のあと、別の線か円を押します。孔から板の端までの距離も測れます', 'Đo khoảng cách', 'Nhấn “Chọn thêm để đo khoảng cách” rồi chạm nét hoặc vòng tròn khác. Đo được từ lỗ đến mép tấm', 'gap']] },
