@@ -209,7 +209,7 @@ export class Tools {
   // 登録済みの書き込み・貼り付けをページ上の点(省略時は画面中央)へ置く
   insert(list, at, page) {
     let p = this.m.pages[this.v.current()], c = [this.v.W / 2, this.v.H / 2]; if (!p || !list.length) return; p = page || this.v.pageAt(...c) || p; const q = at || this.v.toPage(p, ...c); q[0] = G.clamp(q[0], 0, p.w); q[1] = G.clamp(q[1], 0, p.h);
-    const b = list.map((a) => S.shape(a, 0).box).reduce(G.boxUnion), m = G.mul(G.rotAbout(q, this.up0(p)), [1, 0, 0, 1, q[0] - (b[0] + b[2]) / 2, q[1] - (b[1] + b[3]) / 2]), n = this.m.clone(list, (a) => S.moveBy(a, m)); this.m.add(p.id, n); this.use('select'); this.m.select(n.map((a) => a.id)); return n;
+    const b = list.map((a) => S.shape(a, 0).box).reduce(G.boxUnion), m = G.mul(G.rotAbout(q, this.up0(p)), [1, 0, 0, 1, q[0] - (b[0] + b[2]) / 2, q[1] - (b[1] + b[3]) / 2]), n = this.m.clone(list, (a) => ({ ...S.moveBy(a, m), t: Date.now() })); this.m.add(p.id, n); this.use('select'); this.m.select(n.map((a) => a.id)); return n;
   }
 
   // ---- 選択 ----
@@ -246,7 +246,7 @@ export class Tools {
   dbl(s) { if (!['select', 'lasso', 'hand'].includes(this.tool)) return; const h = this.hitAt(s); if (h?.a.type === 'text') this.editText(h.p, h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }
   copy() { this.clip = this.m.selected().map(({ a }) => a); this.clipAssets = { ...this.m.doc.assets }; return this.clip.length; }
   paste(p, q) { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; this.insert(this.clip, q, p); }
-  duplicate() { const l = this.m.selected(); if (!l.length) return; const d = 14 / Math.max(this.v.v.z, .3), n = this.m.clone(l.map((x) => x.a), (a) => S.moveBy(a, [1, 0, 0, 1, d, d])); this.m.add(l[0].p.id, n); this.m.select(n.map((a) => a.id)); }
+  duplicate() { const l = this.m.selected(); if (!l.length) return; const d = 14 / Math.max(this.v.v.z, .3), n = this.m.clone(l.map((x) => x.a), (a) => ({ ...S.moveBy(a, [1, 0, 0, 1, d, d]), t: Date.now() })); this.m.add(l[0].p.id, n); this.m.select(n.map((a) => a.id)); }
   // 画面の向きを基準に、反転・整列
   units() { const g = new Map(); for (const { a, p } of this.m.selected()) { const k = a.gid || a.id, b = S.shape(a, p.mmpp).box, u = g.get(k); g.set(k, u ? { ids: [...u.ids, a.id], b: G.boxUnion(u.b, b), p } : { ids: [a.id], b, p }); } return [...g.values()]; }
   flip(h) { const f = this.frame(); if (!f) return; const x = f.p.rot % 180 ? !h : h; this.m.mapAnnots(new Set(this.m.sel), (a) => S.flip(a, x, [f.cx, f.cy])); }
@@ -256,7 +256,7 @@ export class Tools {
     else for (const u of U) u.v = { l: [all[0] - u.d[0], 0], r: [all[2] - u.d[2], 0], t: [0, all[1] - u.d[1]], b: [0, all[3] - u.d[3]], c: [(all[0] + all[2] - u.d[0] - u.d[2]) / 2, 0], m: [0, (all[1] + all[3] - u.d[1] - u.d[3]) / 2] }[k];
     for (const u of U) for (const i of u.ids) mv.set(i, [I[0] * u.v[0] + I[2] * u.v[1], I[1] * u.v[0] + I[3] * u.v[1]]); this.m.mapAnnots(new Set(mv.keys()), (a) => S.moveBy(a, [1, 0, 0, 1, ...mv.get(a.id)]));
   }
-  pasteTo(pages) { const l = this.m.selected(), src = l[0]?.p.id, set = new Set(pages.map((p) => p.id)); if (!l.length) return 0; let n = 0; this.m.commit(this.m.pages.map((p) => { if (!set.has(p.id) || p.id === src) return p; n++; return { ...p, annots: [...p.annots, ...this.m.clone(l.map((x) => x.a))] }; })); return n; }
+  pasteTo(pages) { const l = this.m.selected(), src = l[0]?.p.id, set = new Set(pages.map((p) => p.id)); if (!l.length) return 0; let n = 0; this.m.commit(this.m.pages.map((p) => { if (!set.has(p.id) || p.id === src) return p; n++; return { ...p, annots: [...p.annots, ...this.m.clone(l.map((x) => x.a), (a) => ({ ...a, t: Date.now() }))] }; })); return n; }
   // レーザーポインター(残らない線)
   glow() { if (this.gl) return; const f = () => { const now = performance.now(); this.trail = this.trail.map((l) => l.filter((q) => now - q.t < 900)).filter((l) => l.length); this.gl = this.trail.length || this.g?.k === 'laser' ? requestAnimationFrame(f) : 0; this.overlay(); }; this.gl = requestAnimationFrame(f); }
   group(on) { const gid = on ? S.uid() : undefined; this.m.mapAnnots(new Set(this.m.sel), (a) => ({ ...a, gid })); this.m.emit('select'); }

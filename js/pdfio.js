@@ -97,11 +97,12 @@ function readOwn(d, page, toBase, assets, keys, pdf) {
 }
 const pairs = (v, m) => { const o = []; for (let i = 0; i + 1 < v.length; i += 2) o.push(G.apply(m, [v[i], v[i + 1]])); return o; };
 const toHex = (c) => { if (!c || !c.length) return null; const k = c.length === 1 ? [c[0], c[0], c[0]] : c.length === 4 ? [0, 1, 2].map((i) => (1 - c[i]) * (1 - c[3])) : c; return '#' + k.map((v) => Math.round(G.clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); };
+const when = (d) => { for (const k of ['CreationDate', 'M']) { const v = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:(Z)|([+-])(\d\d)'?(\d\d)?)?/.exec(strOf(d, k) || ''); if (!v) continue; const n = v.slice(1, 7).map((x) => (x ? +x : 0)), q = [n[0], (n[1] || 1) - 1, n[2] || 1, n[3], n[4], n[5]], t = v[7] || v[8] ? Date.UTC(...q) - (v[8] ? (v[8] === '-' ? -1 : 1) * (+v[9] * 60 + +(v[10] || 0)) * 6e4 : 0) : new Date(...q).getTime(); if (t > 0) return t; } }; // 書いた日時
 function readForeign(d, m) { // 他ソフトの注釈 → 編集可能な書き込み
   try {
     const st = String(d.lookup(N('Subtype'))), { PDFDict, PDFNumber, PDFArray } = L(), color = toHex(nums(d, 'C')) || '#000000', fo = ['FillOpacity', 'ca'].map((k) => d.lookup(N(k))).find((v) => v instanceof PDFNumber)?.asNumber(), fill = fo === 0 ? undefined : toHex(nums(d, 'IC')) || undefined;
     const bs = d.lookup(N('BS')), bw = bs instanceof PDFDict && bs.lookup(N('W')), bd = nums(d, 'Border'), width = bw instanceof PDFNumber ? bw.asNumber() : bd ? bd[2] : 1, dash = bs instanceof PDFDict && String(bs.lookup(N('S'))) === '/D' ? 'dash' : undefined;
-    const ca = d.lookup(N('CA')), op = ca instanceof PDFNumber ? ca.asNumber() : 1, base = { color, width, op, dash }, r = rectOf(d), be = d.lookup(N('BE')), cl = be instanceof PDFDict && String(be.lookup(N('S'))) === '/C';
+    const ca = d.lookup(N('CA')), op = ca instanceof PDFNumber ? ca.asNumber() : 1, base = { color, width, op, dash, t: when(d) }, r = rectOf(d), be = d.lookup(N('BE')), cl = be instanceof PDFDict && String(be.lookup(N('S'))) === '/C';
     const out = (a) => { const x = sanitize({ ...base, ...a }); return x ? [x] : null; }, box = () => { const b = G.bboxOf(pairs(r, m)), rd = nums(d, 'RD'), i = rd ? (rd[0] + rd[1] + rd[2] + rd[3]) / 4 : width / 2; return { x: b[0] + i, y: b[1] + i, w: Math.max(1, b[2] - b[0] - 2 * i), h: Math.max(1, b[3] - b[1] - 2 * i) }; };
     if (d.get(N('IT')) && st !== '/FreeText') return null; // 寸法など特殊なものは元の見た目を維持
     if (st === '/Ink') { const l = d.lookup(N('InkList'), PDFArray), gid = l.size() > 1 ? uid() : undefined, o = []; for (let i = 0; i < l.size(); i++) { const q = l.lookup(i, PDFArray), v = []; for (let j = 0; j < q.size(); j++) v.push(q.lookup(j, PDFNumber).asNumber()); const a = sanitize({ ...base, type: 'ink', pts: pairs(v, m), gid }); if (a) o.push(a); } return o.length ? o : null; }
@@ -168,7 +169,7 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
       const std = standard(a, p, M, rect), contents = std.contents || a.memo || '', { asset, ...save } = a; if (a.type === 'link' && a.to) { const n = doc.pages.findIndex((q) => q.id === a.to); if (n < 0) continue; save.to = '#' + n; std.dict.Dest = [targets[n].ref, 'Fit']; }
       const data = ctx.register(ctx.flateStream(utf8.encode(JSON.stringify({ v: 1, R: p.R, view: p.view, rect, contents, a: save }, (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))));
       const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { if (a.plain) d.set(N('Border'), ctx.obj([0, 0, 0])); d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
-      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (a.author || author) d.set(N('T'), text(a.author || author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
+      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (a.t) d.set(N('CreationDate'), L().PDFString.fromDate(new Date(a.t))); if (a.author || author) d.set(N('T'), text(a.author || author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
       d.set(N(DATA), data); if (imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
       arr.push(ctx.register(d));
     }
