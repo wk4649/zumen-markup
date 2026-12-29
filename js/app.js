@@ -17,22 +17,23 @@ import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
 import { tr, raw, use, locale } from './i18n.js';
 import { NEWS } from './help.js';
+import { LOOK, apply, lookDialog } from './look.js';
 import { gate, relock } from './lock.js';
 const $ = (s) => document.querySelector(s);
 const DEF = {
   styles: { pen: { color: '#e02020', width: 1.6, op: 1, press: true }, hl: { color: '#ffe600', width: 14, op: .8 }, eraser: { width: 26, part: false }, text: { color: '#e02020', size: 14, border: false }, callout: { color: '#e02020', size: 14 }, note: { color: '#ffd54a', width: 1 },
     ...Object.fromEntries(['line', 'arrow', 'polyline', 'curve', 'rect', 'ellipse', 'polygon', 'cloud', 'cloudpoly', ...Object.keys(S.PRESET)].map((t) => [t, { color: '#e02020', width: 1.5, op: 1, ...(t === 'arrow' ? { ends: ['none', 'arrow'] } : {}) }])), ...Object.fromEntries([['t-hl', '#ffe600', .6], ['t-ul', '#e02020', 1], ['t-sq', '#e02020', 1], ['t-st', '#e02020', 1], ['link', '#1557d6', 1], ['laser', '#ff2020', 1], ['audio', '#9fd0ff', 1]].map(([t, color, op]) => [t, { color, op, width: 1 }])), stamp: { op: 1 }, ck: { color: '#d01818', size: 16, op: 1 }, ...Object.fromEntries(['m-dist', 'm-path', 'm-rect', 'm-area', 'm-angle', 'm-count', 'calib'].map((t) => [t, { color: '#1557d6', width: 1, size: 11, op: 1, unit: 'mm' }])) },
   presets: [{ t: 'pen', s: { color: '#e02020', width: 1.6, op: 1, press: true } }, { t: 'pen', s: { color: '#1557d6', width: 1.6, op: 1, press: true } }, { t: 'hl', s: { color: '#ffe600', width: 14, op: .8 } }],
-  lang: '', seen: '', finger: 'auto', wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
+  look: LOOK, lang: '', seen: '', finger: 'auto', wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
   checks: SAMPLE, pal: [], radial: RADIAL, ui: UIDEF, size: 'm', barMin: false, osnap: false, grid: '', keys: { v: 'select', l: 'lasso', p: 'pen', h: 'hl', e: 'eraser', t: 'text', m: 'm-dist', a: 'arrow', r: 'rect', c: 'cloud', n: 'note' } };
 
 class App {
   async start() {
-    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); await gate((l) => { this.set.lang = l; this.saveSet(); }); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
+    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
     this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
     this.m.addEventListener('change', () => { this.m.doc.updated = Date.now(); this.autosave(); });
-    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#news').onclick = () => this.ui.guide('news');
+    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.key === ' ') this.t.space = false; }); addEventListener('paste', (e) => this.onPaste(e)); addEventListener('blur', () => { this.t.space = false; });
     addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); this.drop(e); });
@@ -45,6 +46,8 @@ class App {
   migrate(saved) { // 以前の版の設定を引き継ぐ
     const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets); if (s.radial.length !== 8) s.radial = [...RADIAL];
   }
+  design() { return lookDialog(this); }
+  paint(l = this.set.look) { apply(l); }
   applySet() { this.ui.bars.apply(); this.v.grid = this.set.grid; this.v.single = this.set.single; this.v.resize(); }
   saveSet() { clearTimeout(this.sst); this.sst = setTimeout(() => DB.kvSet('settings', structuredClone(this.set)).catch(() => {}), 300); }
   async recent() { try { this.ui.recent(await DB.listDocs()); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }

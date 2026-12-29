@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.13', d: '2026-12-29', ja: ['「デザイン」で、画面の色20種類と背景の柄18種類を選べるようにしました', 'ボタンの形、文字の形、明るさも変えられます。図面や保存したPDFは変わりません'], vi: ['Mục “Giao diện”: chọn 20 màu màn hình và 18 họa tiết nền', 'Đổi được cả hình nút và độ sáng. Bản vẽ và PDF đã lưu không thay đổi'], f: ['design', 'dparts'] },
   { v: '1.12', d: '2026-12-29', ja: ['保存の画面と「…」メニューから印刷できるようにしました。ページも選べます'], vi: ['In được từ màn hình lưu và menu “…”, có thể chọn trang'], f: ['print'] },
   { v: '1.11', d: '2026-12-29', ja: ['手書きのメモを画像で並べ、文字を入れて一覧にできるようにしました(「…」→「メモの一覧を作る」)', '一覧に、図面から読み取った図面番号が入るようにしました', '選んだ色の書き込みだけを抜き出して出図できます'], vi: ['Xếp ghi chú viết tay thành ảnh, nhập chữ và lập danh sách (“…” → “Lập danh sách ghi chú”)', 'Danh sách có số bản vẽ đọc tự động từ bản vẽ', 'Có thể xuất riêng các ghi chú có màu đã chọn'], f: ['mlist', 'dno', 'mcolor'] },
   { v: '1.10', d: '2026-12-29', ja: ['文字と線の重なり、文字どうしの重なり、欄からのはみ出しを探せるようにしました(「…」→「重なり・ずれをチェック」)', '寸法の数字と、図に描かれた長さの食い違いを探せるようにしました', '確認して選んだ所に、雲マークとメモを自動で付けられます'], vi: ['Tìm chỗ chữ đè lên nét, chữ đè lên nhau, chữ tràn khỏi ô (“…” → “Kiểm tra chồng chéo, sai lệch”)', 'Tìm chỗ số kích thước khác với chiều dài vẽ trên hình', 'Tự thêm hình mây và ghi chú vào những chỗ bạn đã chọn'], f: ['overlap', 'mism', 'imemo'] },
@@ -40,6 +41,9 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['図面に付ける', '「…」→「チェックリスト」→「先頭に追加」。自動で付ける設定もあります', 'Thêm vào bản vẽ', '“…” → “Danh sách kiểm tra” → “Thêm vào đầu”. Có thể đặt tự động thêm', 'ckadd'],
     ['項目をタップ', '良 → 要修正 → 対象外 → 未 と変わります。備考欄のタップか長押しで備考を入力', 'Chạm vào mục', 'Đạt → Cần sửa → Không áp dụng → Chưa kiểm. Chạm cột ghi chú hoặc nhấn giữ để nhập ghi chú', 'cktap'],
     ['ほかの端末で使う', '共有ボタンでファイルにし、別の端末の「ファイルから登録」で読み込みます', 'Dùng trên máy khác', 'Nhấn nút chia sẻ để xuất tệp, rồi chọn “Đăng ký từ tệp” trên máy khác', 'ckshare']] },
+  { t: ['画面のデザイン', 'Giao diện'], l: [
+    ['色と柄を選ぶ', '最初の画面の「デザイン」、または「…」→「デザイン」。押すとすぐ画面が変わり、「これにする」で決まります', 'Chọn màu và họa tiết', 'Mục “Giao diện” ở màn hình đầu, hoặc “…” → “Giao diện”. Chạm là đổi ngay, nhấn “Dùng mẫu này” để lưu', 'design'],
+    ['形と明るさ', 'ボタンの形、文字の形、明るさも選べます。端末ごとに好きなデザインにできます', 'Hình dạng và độ sáng', 'Chọn được hình nút và độ sáng. Mỗi máy có thể đặt giao diện riêng', 'dparts']] },
   { t: ['保存・共有・計測', 'Lưu, chia sẻ, đo'], l: [
     ['重なり・ずれをチェック', '「…」から開きます。線や文字の重なり、欄からのはみ出しを探し、拡大した画像の一覧で見せます', 'Kiểm tra chồng chéo, sai lệch', 'Mở từ “…”. Tìm chỗ chữ đè lên nét hoặc chữ khác, chữ tràn khỏi ô, rồi hiện danh sách ảnh phóng to', 'overlap'],
     ['寸法と長さの食い違い', '図の縮尺を自動で読み取り、数字と描かれた長さを比べます。わざと縮めて描いた図も出ることがあります', 'Kích thước khác chiều dài vẽ', 'Tự đọc tỷ lệ của hình rồi so số với chiều dài vẽ. Hình cố ý vẽ rút ngắn cũng có thể bị báo', 'mism'],
