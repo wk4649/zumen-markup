@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.23', d: '2026-12-29', ja: ['長押し・右クリックのメニューに「しおり」を追加。一覧を出してそのページへ移動でき、付ける・直す・外すもできます'], vi: ['Menu nhấn giữ / chuột phải có thêm “Dấu trang”: xem danh sách để đến trang đó, thêm, sửa hoặc bỏ dấu trang'], f: ['bookmark'] },
   { v: '1.22', d: '2026-12-29', ja: ['書き込みの長押し・右クリックに「済にする」を追加。緑の印が付き、同じ色の残りの数が出ます', '書き込みの長押し・右クリックで、登録した色の意味を選んですぐ色を変えられます', '何もない所の長押し・右クリックで、よく使う言葉や、雲マークと指摘文をその場に置けます', '図面の文字の上で長押し・右クリックすると、同じ文字を全ページからさがせます'], vi: ['Nhấn giữ / chuột phải trên ghi chú có thêm “Đánh dấu đã xong”: hiện dấu xanh và số chỗ cùng màu còn lại', 'Nhấn giữ / chuột phải trên ghi chú để đổi ngay sang màu đã đăng ký ý nghĩa', 'Nhấn giữ / chuột phải ở chỗ trống để đặt từ có sẵn hoặc đám mây kèm ghi chú', 'Nhấn giữ / chuột phải trên chữ của bản vẽ để tìm chữ đó trong tất cả trang'], f: ['fin', 'recolor', 'cloudnote', 'findhere'] },
   { v: '1.21', d: '2026-12-29', ja: ['円形メニューを廃止しました。長押し・右クリックで出るのは、回転などのメニューだけです'], vi: ['Đã bỏ menu tròn. Nhấn giữ hoặc bấm chuột phải chỉ mở menu xoay, sửa…'], f: ['press'] },
   { v: '1.20', d: '2026-12-29', ja: ['指やペンの長押し(パソコンは右クリック)で、書き込みの回転・反転・複製・削除などのメニューが出ます', '何もない所の長押しでは、ページの回転や貼り付けができます。円形メニューは「ツールを選ぶ」から開きます'], vi: ['Nhấn giữ bằng ngón tay hoặc bút (máy tính: chuột phải) để mở menu xoay, lật, nhân bản, xóa ghi chú', 'Nhấn giữ chỗ trống để xoay trang hoặc dán. Mở menu tròn từ “Chọn công cụ”'], f: ['press', 'presspage'] },
@@ -40,6 +41,7 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['「済」にする', '直し終わった書き込みを長押し →「済にする」。もう一度選ぶと外せます。「書き込み」の一覧で、残りだけを見られます', 'Đánh dấu đã xong', 'Nhấn giữ ghi chú đã sửa xong → “Đánh dấu đã xong”. Làm lại để bỏ. Danh sách ghi chú có thể chỉ xem phần còn lại', 'fin'],
     ['色をすぐ変える', '書き込みを長押しして、色の意味か色の丸を押します', 'Đổi màu nhanh', 'Nhấn giữ ghi chú rồi chọn ý nghĩa màu hoặc chấm màu', 'recolor'],
     ['言葉・雲マークを置く', '何もない所を長押し →「言葉をここに置く」か「雲マークと指摘文」。雲マークは置いた後に四隅で大きさを変えられます', 'Đặt từ, đám mây', 'Nhấn giữ chỗ trống → “Đặt từ có sẵn” hoặc “Đám mây và ghi chú”. Sau khi đặt, kéo góc để đổi kích thước đám mây', 'cloudnote'],
+    ['しおり', '長押し →「しおり」で一覧が出ます。名前を押すとそのページへ移動します。今のページに付ける・直す・外すもできます', 'Dấu trang', 'Nhấn giữ → “Dấu trang” để xem danh sách. Chạm tên để đến trang đó. Có thể thêm, sửa hoặc bỏ dấu của trang hiện tại', 'bookmark'],
     ['同じ文字をさがす', '図面の部材番号などの上で長押しします。文字のないスキャン図面では使えません', 'Tìm chữ giống nhau', 'Nhấn giữ trên mã cấu kiện của bản vẽ. Không dùng được với bản vẽ scan không có chữ', 'findhere'],
     ['ペンを止める', '線は直線に、囲みは円・四角に整います', 'Giữ yên bút', 'Nét thành đường thẳng, vòng kín thành tròn / chữ nhật', 'still'],
     ['ペンの消しゴム側・横ボタン', '消しゴム・囲んで選択になります', 'Đầu tẩy / nút bên của bút', 'Thành tẩy / khoanh chọn', 'penend'],
