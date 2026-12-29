@@ -2,21 +2,21 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>図面マークアップ</title>
+<title>TF steelmark</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d2b3f">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta name="description" content="PDF図面への書き込み・計測アプリ">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src blob:">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="図面マークアップ"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TF steelmark"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div id="lock"></div>
 <main id="home" inert>
-  <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1 data-t="text">図面マークアップ</h1><p data-t="text">図面はこの端末の中だけで扱います</p></div><div id="lang"></div></header>
+  <header class="hh"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><h1 data-t="text">TF steelmark</h1><p data-t="text">図面のチェックと書き込み。図面はこの端末の中だけで扱います</p></div><div id="lang"></div></header>
   <div class="hb"><button id="open" class="primary" data-t="text">PDFを開く</button><button id="blank" data-t="text">白紙を作る</button><button id="lists" data-t="text">チェックリスト</button><button id="design" data-t="text">デザイン</button><button id="howto" data-t="text">使い方</button><button id="news" data-t="text">更新履歴</button></div>
   <h2 data-t="text">最近の図面</h2><div id="recent"></div><div id="room" hidden><span></span><div aria-hidden="true"><i></i></div><small data-t="text" hidden>残りが少なくなっています。PDFで保存してから、使わない図面をごみ箱で消してください</small></div><p id="ver"></p><button id="relock" data-t="text">鍵をかける</button>
   <div id="foot"><p id="net" role="status" data-t="text" hidden>いまネットにつながっていません。書き込みは続けられ、消えません</p><details id="care"><summary><i aria-hidden="true">!</i><span><b data-t="text">書き込みが消えるおそれがあります</b><span data-t="text">書き込みはこの端末の中だけに残ります。こまめにPDFで保存してください</span></span></summary><ul><li data-t="text">ブラウザの履歴やサイトデータを消すと、書き込みも消えます</li><li data-t="text">プライベートブラウズ(シークレット)で使うと、閉じたときに消えます</li><li data-t="text">iPhone・iPadのSafariは、7日ほど使わないと消えることがあります。「ホーム画面に追加」して使うと消えにくくなります(Safariで書いた図面は引き継がれません)</li><li data-t="text">別の端末や別のブラウザには出ません。渡すときは、PDFで保存してください</li><li data-t="text">同じ図面を2つの画面で同時に開くと、片方の書き込みが失われることがあります</li><li data-t="text">端末の故障や空き容量の不足でも失われます</li><li data-t="text">ネットが切れても、書き込みは消えません。そのまま続けられます</li></ul></details></div>

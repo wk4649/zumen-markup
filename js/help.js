@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.18', d: '2026-12-29', ja: ['アプリの名前を「TF steelmark」に変えました。書き込みや設定はそのまま使えます'], vi: ['Đổi tên ứng dụng thành “TF steelmark”. Ghi chú và cài đặt vẫn dùng như cũ'], f: ['name'] },
   { v: '1.17', d: '2026-12-29', ja: ['最初の画面に、保存に使っている量と残りの目安を出しました。残りが少ないと赤くなって知らせます'], vi: ['Màn hình đầu hiện dung lượng đã dùng và phần còn lại (ước tính). Khi còn ít sẽ chuyển đỏ để báo'], f: ['room'] },
   { v: '1.16', d: '2026-12-29', ja: ['「色の意味」の表を、PDFと印刷の最初のページに入れられるようにしました。図面に重ならない空いている所に入ります', '図面の上の「色の意味」に「編集」を付け、長い文や改行も書けるようにしました', '30分以上PDFに保存していないと、注意が出るようにしました', '最初の画面の下に、書き込みが消えるおそれのある場合の注意を出しました'], vi: ['Bảng “Ý nghĩa màu” được đưa vào trang đầu của PDF và bản in, ở chỗ trống không đè lên bản vẽ', 'Thêm nút “Sửa” cho “Ý nghĩa màu”, viết được câu dài và xuống dòng', 'Nhắc khi hơn 30 phút chưa lưu thành PDF', 'Hiện lưu ý về các trường hợp có thể mất ghi chú ở cuối màn hình đầu'], f: ['meanpdf', 'mean', 'late', 'care'] },
   { v: '1.15', d: '2026-12-29', ja: ['ページ一覧に「全選択」と各ページのチェック欄を付けました。まとめて回転・削除・抜き出しができます'], vi: ['Danh sách trang có “Chọn tất cả” và ô đánh dấu từng trang, xoay, xóa, tách nhiều trang cùng lúc'], f: ['psel'] },
