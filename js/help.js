@@ -1,6 +1,7 @@
 // 使い方と更新履歴。アプリと一緒に配られるので、アプリが新しくなると内容も新しくなる。
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 export const NEWS = [
+  { v: '1.7', d: '2026-12-29', ja: ['サイトを開いたときに、パスワードを入力するようにしました', '自分の端末では、次回からの入力を省くこともできます'], vi: ['Cần nhập mật khẩu khi mở trang', 'Trên máy của mình có thể chọn không cần nhập ở lần sau'] },
   { v: '1.6', d: '2026-12-29', ja: ['日本語とベトナム語を切り替えられるようにしました', '使い方と更新履歴をアプリの中で見られるようにしました', 'ベトナム語の文字を、図面とPDFに正しく出せるようにしました'], vi: ['Có thể chuyển giữa tiếng Nhật và tiếng Việt', 'Xem hướng dẫn và lịch sử cập nhật ngay trong ứng dụng', 'Chữ tiếng Việt hiển thị đúng trên bản vẽ và trong PDF'] },
   { v: '1.5', d: '2026-12-29', ja: ['「戻る・進む」を「移動/書く」の上に置き、どちらもドラッグで動かせるようにしました'], vi: ['Đặt nút “Hoàn tác / Làm lại” phía trên “Di chuyển / Vẽ”; cả hai đều kéo đi được'] },
   { v: '1.4', d: '2026-12-29', ja: ['チェックリストを登録し、図面の先頭に付けられるようにしました', '指1本で上下左右に動かせる切替と、横に払うページ送りを追加しました', 'スマホで横のパネルが見えない不具合を直しました'], vi: ['Lưu danh sách kiểm tra và thêm vào đầu bản vẽ', 'Thêm chế độ di chuyển bằng 1 ngón và vuốt ngang để chuyển trang', 'Sửa lỗi không thấy bảng bên trên điện thoại'] },
@@ -12,7 +13,8 @@ export const HELP = [ // [見出し, [[項目, 説明], …]] を日本語・ベ
   { t: ['基本の流れ', 'Các bước cơ bản'], l: [
     ['1. PDFを開く', '最初の画面で「PDFを開く」を押します。書き込みは自動でこの端末に残ります', '1. Mở PDF', 'Nhấn “Mở PDF” ở màn hình đầu. Ghi chú được tự động lưu trên máy này'],
     ['2. 書き込む', 'ツールを選んで書きます。色・太さ・不透明度は下のバーで変えます', '2. Ghi chú', 'Chọn công cụ rồi vẽ. Đổi màu, độ dày, độ đậm ở thanh phía dưới'],
-    ['3. 保存する', '右上の「保存」でPDFにします。ほかのPDFソフトでも見られます', '3. Lưu', 'Nhấn “Lưu” ở góc trên bên phải để tạo PDF. Xem được bằng phần mềm PDF khác']] },
+    ['3. 保存する', '右上の「保存」でPDFにします。ほかのPDFソフトでも見られます', '3. Lưu', 'Nhấn “Lưu” ở góc trên bên phải để tạo PDF. Xem được bằng phần mềm PDF khác'],
+    ['パスワード', '開くたびに入力します。「この端末では次回から入力を省く」で省略、最初の画面の「鍵をかける」で元に戻せます', 'Mật khẩu', 'Nhập mỗi lần mở. Chọn “Lần sau không cần nhập trên máy này” để bỏ qua; nhấn “Khóa lại” ở màn hình đầu để yêu cầu nhập lại']] },
   { t: ['指・ペン・マウスの操作', 'Thao tác bằng ngón tay, bút, chuột'], l: [
     ['「移動/書く」', '指1本の動作を切り替えます。ドラッグで好きな場所へ動かせます', '“Di chuyển / Vẽ”', 'Đổi thao tác của 1 ngón tay. Kéo để đặt ở chỗ tùy ý'],
     ['「戻る/進む」', '直前の操作を取り消し・やり直します。これもドラッグで動かせます', '“Hoàn tác / Làm lại”', 'Hủy hoặc làm lại thao tác vừa rồi. Cũng kéo đi được'],

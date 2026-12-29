@@ -13,6 +13,7 @@ import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
 import { tr, raw, use, locale } from './i18n.js';
 import { NEWS } from './help.js';
+import { gate, relock } from './lock.js';
 const $ = (s) => document.querySelector(s);
 const DEF = {
   styles: { pen: { color: '#e02020', width: 1.6, op: 1, press: true }, hl: { color: '#ffe600', width: 14, op: .8 }, eraser: { width: 26, part: false }, text: { color: '#e02020', size: 14, border: false }, callout: { color: '#e02020', size: 14 }, note: { color: '#ffd54a', width: 1 },
@@ -23,11 +24,11 @@ const DEF = {
 
 class App {
   async start() {
-    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
+    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); await gate((l) => { this.set.lang = l; this.saveSet(); }); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
     this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
     this.m.addEventListener('change', () => { this.m.doc.updated = Date.now(); this.autosave(); });
-    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#news').onclick = () => this.ui.guide('news');
+    $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#relock').onclick = relock; $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.key === ' ') this.t.space = false; }); addEventListener('paste', (e) => this.onPaste(e)); addEventListener('blur', () => { this.t.space = false; });
     addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); this.drop(e); });
