@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.35', d: '2026-12-30', x: 0, ja: ['「長さ」の絵と入力欄に、同じ番号を付けました。入力している欄の番号は、絵の上でもオレンジになります'], vi: ['Hình vẽ và ô nhập trong “Chiều dài” có cùng số. Số của ô đang nhập cũng chuyển màu cam trên hình'], f: ['trinum'] },
   { v: '1.34', d: '2026-12-30', ja: ['図面の右上の小窓(修正・確認済み)に、自由なメモを書けるようにしました。この図面だけのメモと、どの図面にも出すメモを分けられます', 'メモは、PDFと印刷の「色の意味」の表にも入れられます(初めは入りません)'], vi: ['Có thể ghi chú tự do trong khung nhỏ góc phải trên: ghi riêng cho bản vẽ này hoặc cho mọi bản vẽ', 'Có thể đưa ghi chú vào bảng ý nghĩa màu trong PDF và bản in (mặc định không thêm)'], f: ['meannote', 'meanpdf'] },
   { v: '1.33', d: '2026-12-30', ja: ['「計算・時計」の「長さ」に「勾配ブレース」を追加。平面の三角形と勾配を入れると、屋根面のブレースの実長が出ます'], vi: ['Thêm “Giằng mái dốc” vào mục “Chiều dài”: nhập tam giác mặt bằng và độ dốc để có chiều dài thật của giằng trên mặt mái'], f: ['brace3'] },
   { v: '1.32', d: '2026-12-30', ja: ['「ツールの並べ替え」を「ツールの並び替え、編集」に変えました。ツールを選ぶと、その場で色や太さなどを設定できます', '並べ替えの動きを見やすくしました。動かすツールは青く大きくなり、入る場所が点線で出て、ほかのツールがすべって場所をあけます', 'バーへの出し入れは、「しまう」「バーに出す」のボタンかドラッグに変わりました'], vi: ['Đổi tên thành “Sắp xếp, chỉnh công cụ”. Chọn công cụ để đặt màu, độ dày… ngay tại đó', 'Dễ thấy hơn khi sắp xếp: công cụ đang kéo to và màu xanh, chỗ sẽ đặt hiện nét đứt, các công cụ khác trượt sang', 'Hiện hoặc cất công cụ bằng nút “Cất đi”, “Đưa lên thanh” hoặc bằng cách kéo'], f: ['toolset', 'sort', 'stow'] },
