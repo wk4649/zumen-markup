@@ -178,6 +178,21 @@ export const DASH = { '': '実線', dash: '破線', dot: '点線', long: '長い
 const dashOf = (a) => { const w = a.width, g = w * 2 + 1.5; return { dash: [w * 4 + 2, w * 2.5 + 2], dot: [.01, w * 2 + 1], long: [w * 9 + 6, w * 3 + 2], dashdot: [w * 7 + 5, g, .01, g], dashdot2: [w * 7 + 5, g, .01, g, .01, g] }[a.dash] || null; };
 export const boxPts = (a) => { const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0); return G.corners([a.x, a.y, a.x + a.w, a.y + a.h]).map((p) => G.apply(m, p)); };
 const mapD = (d, m) => d.map((s) => { const o = [s[0]]; for (let i = 1; i < s.length; i += 2) o.push(...G.apply(m, [s[i], s[i + 1]])); return o; });
+// スタンプの枠
+export const FRAMES = { rect: '四角', round: '角丸', pill: '小判形', oval: '円・楕円', dbl: '二重の四角', doval: '二重の円', hex: '六角形', cloud: '雲', none: '枠なし' };
+export const frameOf = (a) => (a.frame in FRAMES ? a.frame : a.lines ? 'oval' : 'rect');
+export const stampSize = (a) => a.size || (a.lines ? a.h * .2 : Math.min(a.h * .62, a.w * .84 / Math.max(.1, textW(a.text || '', 1))));
+export function fitStamp(a) { // 文字の大きさと枠の形に合わせて、中心を変えずに外枠を決める
+  const s = stampSize(a), k = frameOf(a), e = Math.max(0, (a.fw ?? 1) - 1) * s * .3, [px, py, kx = 1] = { rect: [1.2, 1.6], round: [1.3, 1.6], pill: [1.9, 1.65], oval: [1, 2.2, 1.32], dbl: [1.9, 2.2], doval: [1.7, 2.8, 1.36], hex: [2.4, 1.8], cloud: [2.2, 2.5], none: [.5, 1.35] }[k], w = a.lines ? s * (k === 'cloud' || k === 'hex' ? 5.8 : k === 'dbl' || k === 'doval' ? 5.5 : 5) + e : Math.max(k === 'none' ? 0 : s * 3, textW(a.text || '', s) * kx + s * px) + e, h = a.lines ? w : s * py + e;
+  return { ...a, size: s, x: a.x + a.w / 2 - w / 2, y: a.y + a.h / 2 - h / 2, w, h };
+}
+function frame(k, a, i) {
+  const x0 = a.x + i, y0 = a.y + i, x1 = a.x + a.w - i, y1 = a.y + a.h - i, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (k === 'oval' || k === 'doval') return ellipse(cx, cy, w / 2, h / 2);
+  if (k === 'hex') { const c = Math.min(h * .5, w * .25); return poly([[x0, cy], [x0 + c, y0], [x1 - c, y0], [x1, cy], [x1 - c, y1], [x0 + c, y1]], true); }
+  if (k === 'cloud') { const z = Math.min(w, h) * .13; return cloud(G.corners([x0 + z, y0 + z, x1 - z, y1 - z]), Math.min(w, h) * .17); }
+  if (k === 'round' || k === 'pill' || k === 'none') { const r = Math.min(w, h) * (k === 'pill' ? .5 : k === 'none' ? .12 : .24), q = r * (1 - K); return [['M', x0 + r, y0], ['L', x1 - r, y0], ['C', x1 - q, y0, x1, y0 + q, x1, y0 + r], ['L', x1, y1 - r], ['C', x1, y1 - q, x1 - q, y1, x1 - r, y1], ['L', x0 + r, y1], ['C', x0 + q, y1, x0, y1 - q, x0, y1 - r], ['L', x0, y0 + r], ['C', x0, y0 + q, x0 + q, y0, x0 + r, y0], ['Z']]; }
+  return poly(G.corners([x0, y0, x1, y1]), true);
+}
 const label = (t, at, size, color, P, ang = 0) => {
   const w = textW(t, size), m = G.rotAbout(at, ang), h = size * 1.3;
   P.push({ d: poly(G.corners([at[0] - w / 2 - 2, at[1] - h / 2, at[0] + w / 2 + 2, at[1] + h / 2]).map((p) => G.apply(m, p)), true), fill: '#ffffff', op: .82 });
@@ -255,12 +270,12 @@ function build(a, mmpp) {
     case 'image': { let p = boxPts(a); if (a.fx) p = [p[1], p[0], p[3], p[2]]; if (a.fy) p = [p[3], p[2], p[1], p[0]]; P.push({ img: a.asset, op, m: [p[1][0] - p[0][0], p[1][1] - p[0][1], p[3][0] - p[0][0], p[3][1] - p[0][1], p[0][0], p[0][1]] }); break; }
     case 'stamp': {
       const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), put = (t, cx, cy, w, h) => { if (!t) return; const s = Math.min(h, w / Math.max(.1, textW(t, 1))), o = G.apply(m, [cx - textW(t, s) / 2, cy + s * .36]); P.push({ text: t, x: o[0], y: o[1], size: s, color: a.color, angle: a.angle || 0, op }); };
-      const cx = a.x + a.w / 2, cy = a.y + a.h / 2, lw = Math.min(a.w, a.h) * .035;
-      if (a.lines) { // 日付印
-        P.push({ d: mapD(ellipse(cx, cy, a.w / 2 - lw, a.h / 2 - lw), m), stroke: a.color, width: lw, op });
-        for (const k of [-1, 1]) { const y = cy + k * a.h * .15, hw = a.w / 2 * Math.sqrt(1 - .09) - lw; P.push({ d: poly([[cx - hw, y], [cx + hw, y]].map((p) => G.apply(m, p))), stroke: a.color, width: lw * .7, op }); }
-        put(a.lines[0], cx, cy - a.h * .28, a.w * .6, a.h * .2); put(a.lines[1], cx, cy, a.w * .82, a.h * .2); put(a.lines[2], cx, cy + a.h * .28, a.w * .6, a.h * .2);
-      } else { P.push({ d: poly(G.corners([a.x + lw, a.y + lw, a.x + a.w - lw, a.y + a.h - lw]).map((p) => G.apply(m, p)), true), stroke: a.color, width: lw * 2, op }); put(a.text, cx, cy, a.w * .84, a.h * .62); }
+      const cx = a.x + a.w / 2, cy = a.y + a.h / 2, k = frameOf(a), lw = (a.size ? a.size * (a.lines ? .175 : .112) : Math.min(a.w, a.h) * (a.lines ? .035 : .07)) * (a.fw ?? 1), i = a.lines ? lw : lw / 2, fc = a.fc || a.color;
+      if (k !== 'none' || a.fill) P.push({ d: mapD(frame(k, a, i), m), stroke: k === 'none' ? null : fc, width: lw, fill: a.fill, fop: a.fop ?? 1, op }); if (k === 'dbl' || k === 'doval') P.push({ d: mapD(frame(k, a, i + lw * 1.7), m), stroke: fc, width: lw * .5, op });
+      if (a.lines) { // 日付印: 上・日付・下の3段
+        const z = a.size || a.h * .2, hw = { oval: a.w / 2 * Math.sqrt(1 - .09), doval: a.w / 2 * Math.sqrt(1 - .09), pill: a.w / 2 * Math.sqrt(1 - .09), hex: a.w * .44, cloud: a.w * .42, none: a.w * .42 }[k] ?? a.w / 2; for (const e of [-1, 1]) { const y = cy + e * a.h * .15; P.push({ d: poly([[cx - hw + lw, y], [cx + hw - lw, y]].map((p) => G.apply(m, p))), stroke: fc, width: lw * .7, op }); }
+        put(a.lines[0], cx, cy - a.h * .28, a.w * .6, z); put(a.lines[1], cx, cy, a.w * .82, z); put(a.lines[2], cx, cy + a.h * .28, a.w * .6, z);
+      } else put(a.text, cx, cy, a.size ? 1e6 : a.w * .84, a.size || a.h * .62);
       break;
     }
     case 'measure': {
@@ -374,7 +389,7 @@ export function scaleBy(a, anchor, sx, sy, angle, single) {
     const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]), rel = (a.angle || 0) - angle; let fx = u, fy = u;
     if (Math.abs(Math.sin(rel)) < .01) { fx = sx; fy = sy; } else if (Math.abs(Math.cos(rel)) < .01) { fx = sy; fy = sx; }
     if (a.type === 'text') { if (single && sx !== sy) { o.w = Math.max(a.size * 1.5, a.w * fx); o.auto = false; o.x = c[0] - o.w / 2; o.y = c[1] - a.h / 2; return fitText(o); } o.size = Math.max(2, a.size * u); o.w = a.w * u; o.h = a.h * u; o.x = c[0] - o.w / 2; o.y = c[1] - o.h / 2; return keepTopLeft(o, ...(({ w, h }) => [w, h])(fitText(o))); }
-    o.w = Math.max(1, a.w * Math.abs(fx)); o.h = Math.max(1, a.h * Math.abs(fy)); o.x = c[0] - o.w / 2; o.y = c[1] - o.h / 2;
+    o.w = Math.max(1, a.w * Math.abs(fx)); o.h = Math.max(1, a.h * Math.abs(fy)); if (a.type === 'stamp' && a.size) o.size = a.size * u; o.x = c[0] - o.w / 2; o.y = c[1] - o.h / 2;
   }
   return o;
 }
@@ -382,10 +397,11 @@ export function scaleBy(a, anchor, sx, sy, angle, single) {
 export function sanitize(a) {
   if (!a || typeof a !== 'object' || !TYPES.includes(a.type)) return null;
   const num = (v) => typeof v === 'number' && isFinite(v), o = { id: uid(), type: a.type };
-  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct', 'done', 'skip']) if (num(a[k])) o[k] = a[k];
-  for (const k of ['color', 'fill']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
+  for (const k of ['width', 'op', 'size', 'x', 'y', 'w', 'h', 'angle', 'arrow', 'ta', 'dec', 't', 'fop', 'hg', 'hs', 'cs', 'st', 'ct', 'done', 'skip', 'fw']) if (num(a[k])) o[k] = a[k];
+  for (const k of ['color', 'fill', 'fc']) if (typeof a[k] === 'string' && /^#[0-9a-f]{6}$/i.test(a[k])) o[k] = a[k];
   for (const k of ['text', 'name', 'gid', 'asset', 'author', 'memo', 'url', 'to', 'cid', 'by', 'pg']) if (typeof a[k] === 'string') o[k] = a[k].slice(0, 20000);
   for (const k of ['hl', 'press', 'cloud', 'auto', 'border', 'nib', 'curve', 'bold', 'italic', 'ul', 'strike', 'fx', 'fy', 'redact', 'quiet', 'fin', 'cut']) if (a[k]) o[k] = true;
+  if (typeof a.frame === 'string' && Object.hasOwn(FRAMES, a.frame)) o.frame = a.frame;
   if (a.dash && a.dash in DASH) o.dash = a.dash; if (a.unit in UNITS) o.unit = a.unit; if (a.au in AUNITS) o.au = a.au; if (a.hatch in HATCH) o.hatch = a.hatch; if (a.font === 'mincho') o.font = 'mincho'; if (['center', 'right'].includes(a.align)) o.align = a.align; if (['hl', 'ul', 'sq', 'st'].includes(a.mk)) o.mk = a.mk; if (Array.isArray(a.ends) && a.ends.length === 2 && a.ends.every((e) => e in ENDS)) o.ends = [...a.ends]; if (a.kind in MLABEL) o.kind = a.kind;
   const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
   if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2);

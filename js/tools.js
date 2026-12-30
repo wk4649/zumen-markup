@@ -1,4 +1,5 @@
 // 入力(ペン・指・マウス)とツールの動作
+import { stampKey } from './stamplook.js';
 import { pressMenu } from './press.js';
 import { Shot } from './shot.js';
 import { GroupBar, isGroup } from './groupbar.js';
@@ -212,7 +213,7 @@ export class Tools {
     const put = ([sx, sy]) => { const x = q[0] + sx * (w / 2 + g) - (sx < 0 ? tw : 0), y = q[1] + sy * (h / 2 + g) - (sy < 0 ? t0.h : 0); return { a: S.moveBy({ ...t0, x, y, leader: [q[0] + sx * w * .36, q[1] + sy * h / 2] }, R), out: G.corners([x, y, x + tw, y + t0.h]).map((k) => G.apply(R, k)).reduce((n, k) => n + Math.max(0, -k[0], k[0] - p.w) + Math.max(0, -k[1], k[1] - p.h), 0) }; };
     const a = [[1, -1], [-1, -1], [1, 1], [-1, 1]].map(put).reduce((m, k) => (k.out < m.out - .01 ? k : m)).a; this.use('select'); this.m.add(p.id, text ? [box, a] : box); if (text) this.m.select([box.id]); else this.editText(p, a, true);
   }
-  stampAnnot(s, p, q) { const w = s.lines ? 64 : Math.max(60, S.textW(s.text, 20) + 24), h = s.lines ? 64 : 32, k = Math.max(.6, Math.min(p.w, p.h) / 842), d = new Date(), z = (n) => String(n).padStart(2, '0'); return { id: S.uid(), type: 'stamp', x: q[0] - w * k / 2, y: q[1] - h * k / 2, w: w * k, h: h * k, color: s.color, width: 1, op: 1, angle: this.up0(p), ...(s.lines ? { lines: s.lines.map((l) => l.replace('{日付}', `${String(d.getFullYear()).slice(2)}.${z(d.getMonth() + 1)}.${z(d.getDate())}`)) } : { text: s.text }) }; }
+  stampAnnot(s, p, q) { const k = Math.max(.6, Math.min(p.w, p.h) / 842), d = new Date(), z = (n) => String(n).padStart(2, '0'), L = this.set.stst?.[stampKey(s)] || {}; return S.fitStamp({ type: 'stamp', color: s.color, op: 1, ...JSON.parse(JSON.stringify(L)), id: S.uid(), x: q[0], y: q[1], w: 0, h: 0, width: 1, size: L.size || k * (s.lines ? 12.8 : 20), angle: this.up0(p), ...(s.lines ? { lines: s.lines.map((l) => l.replace('{日付}', `${String(d.getFullYear()).slice(2)}.${z(d.getMonth() + 1)}.${z(d.getDate())}`)) } : { text: s.text }) }); }
   // 登録済みの書き込み・貼り付けをページ上の点(省略時は画面中央)へ置く
   insert(list, at, page) {
     let p = this.m.pages[this.v.current()], c = [this.v.W / 2, this.v.H / 2]; if (!p || !list.length) return; p = page || this.v.pageAt(...c) || p; const q = at || this.v.toPage(p, ...c); q[0] = G.clamp(q[0], 0, p.w); q[1] = G.clamp(q[1], 0, p.h);
