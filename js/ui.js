@@ -32,7 +32,7 @@ const ago = (t) => new Date(t).toLocaleString(locale(), { month: 'numeric', day:
 
 const S_uid = S.uid;
 export class UI {
-  constructor(app) { this.app = app; this.last = { select: 'select', text: 'text', shape: 'rect', mark: 't-hl', measure: 'm-dist', other: 'laser' }; this.kit = { el, btn, btnT }; this.COLORS = COLORS; this.bars = new Bars(this); this.tab = 'pages'; this.psel = new Set(); this.q = ''; }
+  constructor(app) { this.app = app; this.fav = {}; this.last = { select: 'select', text: 'text', shape: 'rect', mark: 't-hl', measure: 'm-dist', other: 'laser' }; this.kit = { el, btn, btnT }; this.COLORS = COLORS; this.bars = new Bars(this); this.tab = 'pages'; this.psel = new Set(); this.q = ''; }
   get m() { return this.app.m; } get v() { return this.app.v; } get t() { return this.app.t; } get set() { return this.app.set; }
   get ruler() { return this.bars.ruler; }
   init() {
@@ -63,9 +63,9 @@ export class UI {
   keyItems() { return Object.keys(TOOLN).filter((t) => t !== 'calib' && t !== 'image'); }
   railItem(id) {
     const t = this.t.tool, A = this.app, S = this.set, I = this.item(id); if (!I) return null; if (id === 'sep') return el('hr');
-    if (id.startsWith('g:')) { const g = id.slice(2), cur = this.last[g], on = GROUPS[g].includes(t) && !this.solo(t), b = btn(cur, `${tr(GN[g])}(${tr(TOOLN[cur])})`, () => { const again = GROUPS[g].includes(this.t.tool) && !this.solo(this.t.tool); if (!again) A.pick(cur); const n = $(`#rail [data-g=${g}]`) || b; if (g !== 'select' || again) this.pop(n, GROUPS[g].map((x) => btnT(x, TOOLN[x], () => { this.closePopups(); A.pick(x); }, { className: this.t.tool === x ? 'on' : '' })).concat(g === 'measure' ? [el('hr'), btnT('scale', '縮尺を設定', () => { this.closePopups(); this.scale(); })] : [])); }, { className: 'more' + (on ? ' on' : '') }); b.dataset.g = g; b.dataset.pop = 1; return b; }
+    if (id.startsWith('g:')) { const g = id.slice(2), cur = this.last[g], on = GROUPS[g].includes(t) && !this.solo(t) && !this.favOn(t), b = btn(cur, `${tr(GN[g])}(${tr(TOOLN[cur])})`, () => { const again = GROUPS[g].includes(this.t.tool) && !this.solo(this.t.tool); if (!again || this.favOn(cur)) { this.fav[cur] = null; A.pick(cur); } const n = $(`#rail [data-g=${g}]`) || b; if (g !== 'select' || again) this.pop(n, GROUPS[g].map((x) => btnT(x, TOOLN[x], () => { this.closePopups(); this.fav[x] = null; A.pick(x); }, { className: this.t.tool === x ? 'on' : '' })).concat(g === 'measure' ? [el('hr'), btnT('scale', '縮尺を設定', () => { this.closePopups(); this.scale(); })] : [])); }, { className: 'more' + (on ? ' on' : '') }); b.dataset.g = g; b.dataset.pop = 1; return b; }
     if (id.startsWith('fav:')) {
-      const f = S.presets.find((p) => p.id === id.slice(4)), on = t === f.t && Object.keys(f.s).every((k) => JSON.stringify(S.styles[f.t][k]) === JSON.stringify(f.s[k])), b = btn(f.t, `お気に入り: ${f.name || TOOLN[f.t]}`, () => { if (on) return this.favMenu(b, f); Object.assign(S.styles[f.t], structuredClone(f.s)); A.pick(f.t); A.saveSet(); }, { className: 'fav' + (on ? ' on' : '') });
+      const f = S.presets.find((p) => p.id === id.slice(4)), on = t === f.t && this.favOn(t) === f, b = btn(f.t, `お気に入り: ${f.name || TOOLN[f.t]}`, () => { if (on) return this.favMenu(b, f); Object.assign(S.styles[f.t], structuredClone(f.s)); this.fav[f.t] = f.id; A.pick(f.t); A.saveSet(); }, { className: 'fav' + (on ? ' on' : '') });
       b.dataset.pop = 1; b.append(el('i', { style: `background:${f.s.color || '#999'};opacity:${Math.max(.25, f.s.op ?? 1)}` })); b.oncontextmenu = (e) => { e.preventDefault(); this.favMenu(b, f); }; return b;
     }
     const act = (ic, label, f, on) => btn(ic, label, f, { className: on ? 'on' : '' });
@@ -73,9 +73,10 @@ export class UI {
       case 'checks': return act('checks', 'チェックリスト', () => this.openPanel('check')); case 'image': return act('image', '画像を挿入', () => A.pickImage()); case 'sign': return act('sign', '署名・登録した書き込み', () => this.openPanel('lib')); case 'undo': return act('undo', '元に戻す', () => A.undo()); case 'redo': return act('redo', 'やり直す', () => A.redo()); case 'fit': return act('rect', '全体を表示', () => this.v.fit()); case 'scale': return act('scale', '縮尺を設定', () => this.scale()); case 'custom': return act('settings', 'ツールの並び替え、編集', () => this.bars.customize());
       case 'osnap': return act('magnet', '図面の線・端点に吸着', () => this.snapToggle(), S.osnap); case 'ruler': return act('ruler', '定規', () => { if (this.ruler.toggle()) this.toast('定規の縁に沿ってペンで書くと直線になります。両端の丸で回転、角度の数字をタップで指定'); this.toolChanged(); }, this.ruler.on);
       case 'finger': return act('finger', `指の動作: ${this.t.fingerDraws() ? '書く' : '移動'}`, () => { const w = this.t.fingerDraws(); this.t.slide = false; S.finger = w ? 'off' : 'on'; A.saveSet(); this.toolChanged(); this.toast(S.finger === 'on' ? '指1本で書けます(移動は指2本)' : '指は移動専用です(書くのはペン)'); }, this.t.fingerDraws());
-      default: return act(id, TOOLN[id], () => A.pick(id), t === id);
+      default: return act(id, TOOLN[id], () => { this.fav[id] = null; A.pick(id); }, t === id && !this.favOn(t));
     }
   }
+  favOn(t) { const S = this.set, f = S.presets.find((p) => p.id === this.fav[t] && p.t === t); return f && S.layout.includes('fav:' + f.id) && Object.keys(f.s).every((k) => JSON.stringify(S.styles[t][k]) === JSON.stringify(f.s[k])) ? f : null; } // 押して選んだお気に入り(色などを変えたら外れる)。光るのは、これか元のツールのどちらか1つ
   solo(t) { return this.set.layout.includes(t); } // 単独でバーに出ているツール
   // 指で「移動」か「書く」かの切替(ペンのない端末で常に表示)
   seg() {
@@ -94,7 +95,7 @@ export class UI {
     const S = this.set, done = () => { this.app.saveSet(); this.closePopups(); this.toolChanged(); }, mv = (d) => () => { const l = S.layout, i = l.indexOf('fav:' + f.id), j = i + d; if (l[j]) [l[i], l[j]] = [l[j], l[i]]; done(); };
     this.pop(b, [btnT('left', '前へ移動', mv(-1)), btnT('right', '後へ移動', mv(1)), btnT('edit', '名前を付ける', async () => { this.closePopups(); const n = await this.ask('お気に入りの名前', f.name || '', '例: 赤の細線'); if (n != null) { f.name = n.trim(); done(); } }), btnT('check', '今の設定で上書き', () => { f.s = structuredClone(S.styles[f.t]); done(); }), btnT('trash', 'お気に入りから外す', () => { S.presets = S.presets.filter((p) => p !== f); S.layout = S.layout.filter((x) => x !== 'fav:' + f.id); done(); })]);
   }
-  addFav(t) { const S = this.set, f = { id: S_uid(), t, s: structuredClone(S.styles[t]) }, l = S.layout; S.presets.push(f); const i = l.reduce((m, x, k) => (x.startsWith('fav:') ? k : m), -1); l.splice(i < 0 ? 1 : i + 1, 0, 'fav:' + f.id); this.app.saveSet(); this.toolChanged(); this.toast('お気に入りに追加しました'); }
+  addFav(t) { const S = this.set, f = { id: S_uid(), t, s: structuredClone(S.styles[t]) }, l = S.layout; S.presets.push(f); this.fav[t] = f.id; const i = l.reduce((m, x, k) => (x.startsWith('fav:') ? k : m), -1); l.splice(i < 0 ? 1 : i + 1, 0, 'fav:' + f.id); this.app.saveSet(); this.toolChanged(); this.toast('お気に入りに追加しました'); }
   pop(anchor, kids) { const p = $('#pop'); p.replaceChildren(...kids); p.className = anchor.cls || ''; p.style.maxHeight = ''; p.hidden = false; const a = anchor.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, W = innerWidth, H = innerHeight; let x, y; if (anchor.closest('#rail') && !$('#rail').classList.contains('hz')) { x = a.left > W / 2 ? a.left - w - 6 : a.right + 6; y = a.top - 6; } else { x = a.left + a.width / 2 - w / 2; y = a.top > H / 2 ? a.top - h - 8 : a.bottom + 6; } p.style.left = G.clamp(x, 8, Math.max(8, W - w - 8)) + 'px'; p.style.top = G.clamp(y, 8, Math.max(8, H - h - 8)) + 'px'; }
   closePopups() { this.pressOn = false; $('#pop').hidden = true; }
   // ---- 色・太さのバー(選択中は選択物に、そうでなければツールに効く) ----
