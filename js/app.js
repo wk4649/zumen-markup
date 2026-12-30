@@ -192,9 +192,9 @@ class App {
   async deletePages(l) { const s = new Set(l.map((p) => p.id)); if (s.size >= this.m.pages.length) return this.ui.toast('すべてのページは削除できません'); this.m.commit(this.m.pages.filter((p) => !s.has(p.id))); this.v.clampView(); this.v.changed(); this.ui.toast(`${s.size}ページを削除しました`, '元に戻す', () => this.undo()); }
   shiftPages(l, d) { const s = new Set(l.map((p) => p.id)), a = [...this.m.pages], idx = a.map((p, i) => i).filter((i) => s.has(a[i].id)); if (d > 0) idx.reverse(); for (const i of idx) { const j = i + d; if (a[j] && !s.has(a[j].id)) [a[i], a[j]] = [a[j], a[i]]; } if (a.some((p, i) => p !== this.m.pages[i])) this.m.commit(a); }
   movePages(l, before) { const s = new Set(l.map((p) => p.id)); if (s.has(before.id)) return; const r = this.m.pages.filter((p) => !s.has(p.id)); const from = this.m.pages.indexOf(l[0]), to = this.m.pages.indexOf(before), i = r.indexOf(before) + (from < to ? 1 : 0); r.splice(i, 0, ...l); this.m.commit(r); }
-  insertAfter(p, add) { const a = [...this.m.pages], i = a.findIndex((q) => q.id === p.id) + 1; a.splice(i, 0, ...add); this.m.commit(a); this.v.go(i); }
+  insertAt(i, add) { const a = [...this.m.pages]; a.splice(i, 0, ...add); this.m.commit(a); this.v.go(i); }
+  insertAfter(p, add) { this.insertAt(this.m.pages.findIndex((q) => q.id === p.id) + 1, add); }
   insertBlank(p, bg) { const [w, h] = dispSize(p); this.insertAfter(p, [{ ...blankPage(w, h), mmpp: p.mmpp, ...(bg ? { bg } : {}) }]); }
-  async mergeInto(p) { const r = await this.getPdf(); if (r) this.merge(r[0], p); }
   async merge(file, p) { try { await this.ui.busy('結合しています'); const src = S.uid(), r = await IO.importPdf(new Uint8Array(await file.arrayBuffer()), src); await DB.putFile(src, r.bytes); await this.v.load(src, r.bytes); const d = this.m.doc; d.sources.push(src); Object.assign(d.assets, r.assets); d.foreign += r.foreign; this.insertAfter(p, r.pages); this.ui.busy(''); this.ui.toast(`${r.pages.length}ページを追加しました`); } catch (e) { this.fail(e); } }
   // ---- 検索 ----
   async find(p, q, mode = 'part') { // mode: part 部分 / whole 完全 / head 前方 / tail 後方

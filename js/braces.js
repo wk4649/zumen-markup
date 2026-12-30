@@ -25,3 +25,7 @@ export function judge(x, sl, dir = 'b') { // sl: 100に対する勾配(空なら
   if (sl == null) { const d = x.L - flat; if (lv(d) === 2) return { ...r, len: 2, flat: true, want: r1(flat), h: 0 }; if (d < 0) return { ...r, len: lv(d), want: r1(flat), flat: true, h: 0 }; const h = Math.sqrt(x.L * x.L - flat * flat); return { ...r, why: 'slope', back: r1(h / run * 100) }; }
   const h = run * sl / 100, C = Math.hypot(flat, h); return { ...r, h, want: r1(C), len: lv(x.L - C) };
 }
+export function suggest(x, dir = 'b') { // 図の全長に合う勾配を、きりのよい数字から探す → 0:勾配なし / 数字 / null:どの勾配でも合わない / undefined:三角形が読めない
+  if (!x.a) return undefined; const flat = Math.hypot(x.a, x.b); if (judge(x, 0, dir).len === 2) return 0; if (x.L < flat) return null;
+  const v = Math.sqrt(x.L * x.L - flat * flat) / x[dir] * 100; for (const k of [1, .5, .1, .01]) { const c = Math.round(Math.round(v / k) * k * 100) / 100; if (c > 0 && c <= 100 && judge(x, c, dir).len === 2) return c; } return null;
+}

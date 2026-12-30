@@ -38,7 +38,7 @@ export async function wordsDialog(ui) {
 }
 export const wordChips = (ui) => { const { el, btnT } = ui.kit; return [...ui.set.words.map((w) => el('button', { type: 'button', className: 'wd' + (w === ui.set.word ? ' on' : ''), 'aria-pressed': String(w === ui.set.word), onclick: () => { ui.set.word = w; ui.app.saveSet(); ui.bar(); } }, raw(tr(w)))), btnT('edit', '言葉を編集', () => wordsDialog(ui)), el('s')]; };
 // ---- 大きさ・左右 ----
-export function layout(set) { const R = document.documentElement; const k = ZOOM.some(([v]) => v === set.zoom) ? set.zoom : 1; R.style.setProperty('--k', String(k)); R.style.setProperty('--kt', String(Math.min(k, 1.08))); $('#editor').dataset.hand = set.lefty ? 'left' : 'right'; }
+export function layout(set) { const R = document.documentElement; const k = ZOOM.some(([v]) => v === set.zoom) ? set.zoom : 1; R.style.setProperty('--k', String(k)); R.style.setProperty('--kt', String(Math.min(k, 1.08))); $('#editor').dataset.hand = set.lefty ? 'left' : 'right'; $('#editor').dataset.panel = set.pright ? 'right' : 'left'; }
 export function swapHands(ui) { // 1回で左右を入れ替える
   const set = ui.set; set.lefty = !set.lefty; for (const c of Object.values(set.ui)) { if (c.rail === 'left') c.rail = 'right'; else if (c.rail === 'right') c.rail = 'left'; for (const k of ['rf', 'bar', 'seg', 'hist', 'mean']) if (c[k]) c[k] = [Math.round((1 - c[k][0]) * 1e4) / 1e4, c[k][1]]; } ui.app.saveSet(); layout(set); ui.bars.apply(); ui.toolChanged(); ui.app.v.resize(); ui.toast(set.lefty ? '左利き用の配置にしました' : '右利き用の配置にしました');
 }
