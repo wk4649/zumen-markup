@@ -4,6 +4,7 @@ import * as S from './shapes.js';
 import * as DB from './store.js';
 import { dispSize } from './model.js';
 import { drawNo } from './drawno.js';
+import { collectDialog } from './collect.js';
 import { raw, tr, locale } from './i18n.js';
 export const WORDS = ['ネットフック', 'タラップ', '手摺', '親綱', 'スリーブ', 'エレクションピース'], norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
 const COL = '#e02020', BLANK = 15;
@@ -12,8 +13,8 @@ export async function readWord(app, p, w) { // そのページにある場所(�
 }
 export async function pickHome(app) { // ホームから: 図面を選んで開き、そのままピックアップへ
   const ui = app.ui, { el, btnT } = ui.kit, L = (await DB.listDocs().catch(() => [])).filter((d) => !d.ref); let act = null; const fin = (x) => (e) => { act = x; e.currentTarget.closest('dialog').querySelector('.bt button').click(); };
-  await ui.dialog('図面のピックアップ', [el('p', {}, '「ネットフック」などの言葉がある図面だけを集めて、PDFを作ります。どのPDFから探しますか？'), btnT('pages', 'PDFを選ぶ', fin('pdf'), { className: 'ra primary' }), ...(L.length ? [el('h3', { className: 'ih' }, '最近の図面から'), el('div', { className: 'sp' }, ...L.slice(0, 30).map((d) => el('button', { type: 'button', className: 'row', onclick: fin(d.id) }, el('span', {}, raw(d.name)), el('small', {}, raw(`${tr(`${d.pages.length}ページ分`)} ${new Date(d.updated).toLocaleDateString(locale())}`)))))] : [])], [['やめる', null]]);
-  if (!act) return; if (act === 'pdf') { const r = await app.getPdf(); if (!r) return; await app.openFile(...r); } else await app.openStored(act); if (app.m.doc) return pickDialog(app);
+  await ui.dialog('図面のピックアップ', [el('h3', { className: 'ih' }, 'いくつかのPDFから集める(変更対応のチェックなど)'), el('p', { className: 'hint' }, '大梁・小梁・間柱などのPDFから必要な図面だけを選び、1つのPDFにします。'), btnT('pages', 'PDFを集めて1つにする', fin('many'), { className: 'ra primary' }), el('h3', { className: 'ih' }, '1つのPDFから言葉で探す'), el('p', { className: 'hint' }, '「ネットフック」などの言葉がある図面だけを集めて、PDFを作ります。'), btnT('search', 'PDFを選ぶ', fin('pdf'), { className: 'ra' }), ...(L.length ? [el('h3', { className: 'ih' }, '最近の図面から'), el('div', { className: 'sp' }, ...L.slice(0, 30).map((d) => el('button', { type: 'button', className: 'row', onclick: fin(d.id) }, el('span', {}, raw(d.name)), el('small', {}, raw(`${tr(`${d.pages.length}ページ分`)} ${new Date(d.updated).toLocaleDateString(locale())}`)))))] : [])], [['やめる', null]]);
+  if (!act) return; if (act === 'many') return collectDialog(app); if (act === 'pdf') { const r = await app.getPdf(); if (!r) return; await app.openFile(...r); } else await app.openStored(act); if (app.m.doc) return pickDialog(app);
 }
 export async function pickDialog(app, { choose } = {}) { // choose: 選んだページの番号を返すだけ(条件を選んで出図から)
   const ui = app.ui, { el, btn, btnT } = ui.kit, doc = app.m.doc, all = app.m.pages, set = app.set.pick = { l: [...WORDS], on: [WORDS[0]], all: false, ...app.set.pick }, back = app.lastPick?.doc === doc.id ? app.lastPick : null, st = (app.lastPick = back || { doc: doc.id, man: new Map(), tab: 'hit' });
