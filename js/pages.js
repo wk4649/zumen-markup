@@ -2,6 +2,8 @@
 import { raw, tr } from './i18n.js';
 import { addDialog } from './addpage.js';
 import { dispSize } from './model.js';
+import { pageMenu } from './pagemenu.js';
+import { sortGrid } from './sortgrid.js';
 export const TMIN = 80, TMAX = 560, sizeOf = (set) => Math.min(TMAX, Math.max(TMIN, +set.thumb || 150));
 const STEP = [200, 400, 800, 1200];
 class Thumbs { // 縮小画像: 見えている物だけ、必要な細かさで作る。合計の大きさに上限を付ける
@@ -26,6 +28,10 @@ export function pagesPanel(ui, P, body, fresh) {
     const [w, h] = dispSize(p), b = el('button', { type: 'button', className: 'th' + (i === cur ? ' cur' : ''), draggable: true, 'data-i': i, 'aria-label': `${i + 1}ページ`, onclick: () => { if (ui.small() && !ui.pedit) ui.closePanel(); V.go(i); }, ondragstart: (e) => { ui.dragP = ui.psel.has(p.id) ? new Set(ui.psel) : new Set([p.id]); e.dataTransfer.setData('text/x-page', p.id); e.dataTransfer.effectAllowed = 'move'; }, ondragover: (e) => { e.preventDefault(); b.classList.add('over'); }, ondragleave: () => b.classList.remove('over'), ondrop: (e) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('over'); if (e.dataTransfer.types.includes('text/x-page')) A.movePages(pages.filter((q) => ui.dragP?.has(q.id)), p); } }, el('div', { style: `aspect-ratio:${w}/${h}` }), el('b', {}, String(i + 1)));
     b.page = p; const t = el('div', { className: 'tw' }, b, ...(ui.pedit ? [el('label', { className: 'tc' }, el('input', { type: 'checkbox', 'aria-label': `${i + 1}ページを選択`, onchange: () => pick(p) }))] : [])); t.page = p.id; g.append(t); io.observe(b);
   });
+  const drop = (l, w) => { // 指・ペンのドラッグ: 選んだページはまとめて動く
+    const by = new Map(pages.map((p) => [p.id, p])), N = l.map((t) => by.get(t.page)), S = ui.psel.has(w.page) ? pages.filter((p) => ui.psel.has(p.id)) : [by.get(w.page)], i = N.slice(0, N.indexOf(by.get(w.page))).filter((p) => !S.includes(p)).length, r = N.filter((p) => !S.includes(p)); r.splice(i, 0, ...S); ui.m.commit(r);
+  }; ui.sortEnd?.(); ui.sortEnd = sortGrid(ui, g, drop, { item: '.tw', scroll: '.pb', skip: '.tc', touchOnly: true, menu: (t, x, y) => { const p = ui.m.pages.find((q) => q.id === t.page); if (p) pageMenu(ui, p, x, y); } });
+  body.append(el('p', { className: 'hint' }, '長押し・右クリックで、ページコピー・貼り付け・削除'));
   if (ui.pedit) body.append(el('p', { className: 'hint' }, '左上のチェックで選びます。並べ替えはドラッグか「前へ」「後へ」。')); body.append(g);
   const size = el('input', { type: 'range', min: TMIN, max: TMAX, step: 10, value: sizeOf(set), 'aria-label': '絵の大きさ', title: '絵の大きさ' }), fit = () => { const s = sizeOf(set); P.style.setProperty('--ts', s + 'px'); P.style.setProperty('--pw', Math.max(360, s + 46) + 'px'); };
   size.oninput = () => { const c = g.querySelector('.th.cur'), y = c ? c.offsetTop - body.scrollTop : 0; set.thumb = +size.value; fit(); if (c) body.scrollTop = c.offsetTop - y; }; size.onchange = () => { A.saveSet(); const w = px(); for (const t of g.children) if (t.firstChild.vis) T.want(t.firstChild, w); };
