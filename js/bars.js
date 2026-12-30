@@ -1,5 +1,5 @@
 // バーの位置(移動・固定・浮かせる)、ツールの並べ替え、定規
-import { tr } from './i18n.js';
+import { raw, tr } from './i18n.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
 const $ = (s) => document.querySelector(s);
@@ -24,10 +24,19 @@ export class Bars {
     const flt = (e, f, bottom) => { e.classList.toggle('moved', !!f); const x = e.style; if (f) { x.left = 6 + f[0] * Math.max(0, s.width - e.offsetWidth - 12) + 'px'; x.top = 6 + f[1] * Math.max(0, s.height - e.offsetHeight - 12) + 'px'; x.bottom = 'auto'; } else { x.left = x.top = ''; x.bottom = bottom + 'px'; } }; flt(g, c.seg, b); const mn = $('#mean'); flt(mn, c.mean, 0); if (!c.mean) mn.style.bottom = 'auto'; flt($('#hist'), c.hist, b + (g.hidden || c.seg ? 0 : g.offsetHeight + 8));
   }
   float(k) { // 「移動/書く」「戻る/進む」: どこをつかんでもドラッグで動かせる。動かさなければ普通のタップ
-    const e = $('#' + k); let d = null; const mv = (v) => { if (!d || v.pointerId !== d.id) return; if (!d.on) { if (Math.hypot(v.clientX - d.x, v.clientY - d.y) < 8) return; d.on = this.drag = true; e.classList.add('drag', 'moved'); } const s = $('#stage').getBoundingClientRect(); e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(s.width - e.offsetWidth - 6, v.clientX - d.dx - s.left)) + 'px'; e.style.top = Math.max(6, Math.min(s.height - e.offsetHeight - 6, v.clientY - d.dy - s.top)) + 'px'; };
-    const up = (v) => { if (!d || v.pointerId !== d.id) return; const on = d.on; d = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return; this.drag = false; e.classList.remove('drag'); this.skip = performance.now(); if (v.type === 'pointerup') { const s = $('#stage').getBoundingClientRect(), r = e.getBoundingClientRect(); this.cfg[k] = [G.clamp((r.left - s.left - 6) / Math.max(1, s.width - r.width - 12), 0, 1), G.clamp((r.top - s.top - 6) / Math.max(1, s.height - r.height - 12), 0, 1)]; this.ui.app.saveSet(); } this.place(); };
-    e.addEventListener('pointerdown', (v) => { if (v.button || d) return; const r = e.getBoundingClientRect(); d = { id: v.pointerId, x: v.clientX, y: v.clientY, dx: v.clientX - r.left, dy: v.clientY - r.top, on: false }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); });
+    const e = $('#' + k); let d = null; const mv = (v) => { if (!d || v.pointerId !== d.id) return; if (!d.on) { if (Math.hypot(v.clientX - d.x, v.clientY - d.y) < 8) return; d.on = this.drag = true; e.classList.add('drag', 'moved'); } if (k === 'hist') $('#top').classList.toggle('drop', this.cfg.hf && !this.touch() && v.clientY < $('#top').getBoundingClientRect().bottom); const s = $('#stage').getBoundingClientRect(); e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(s.width - e.offsetWidth - 6, v.clientX - d.dx - s.left)) + 'px'; e.style.top = Math.max(6, Math.min(s.height - e.offsetHeight - 6, v.clientY - d.dy - s.top)) + 'px'; };
+    const up = (v) => { if (!d || v.pointerId !== d.id) return; const on = d.on; d = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return; this.drag = false; e.classList.remove('drag'); this.skip = performance.now(); if (k === 'hist' && $('#top').classList.contains('drop')) { $('#top').classList.remove('drop'); if (v.type === 'pointerup') return this.hist(false); } if (v.type === 'pointerup') { const s = $('#stage').getBoundingClientRect(), r = e.getBoundingClientRect(); this.cfg[k] = [G.clamp((r.left - s.left - 6) / Math.max(1, s.width - r.width - 12), 0, 1), G.clamp((r.top - s.top - 6) / Math.max(1, s.height - r.height - 12), 0, 1)]; this.ui.app.saveSet(); } this.place(); };
+    const grab = (v, o) => { d = { id: v.pointerId, x: v.clientX, y: v.clientY, ...o }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); }; if (k === 'hist') this.grab = grab;
+    e.addEventListener('pointerdown', (v) => { if (v.button || d) return; const r = e.getBoundingClientRect(); grab(v, { dx: v.clientX - r.left, dy: v.clientY - r.top, on: false }); });
     e.addEventListener('click', (v) => { if (performance.now() - (this.skip ?? -1e9) < 80) { v.stopPropagation(); v.preventDefault(); } }, true); e.addEventListener('contextmenu', (v) => v.preventDefault());
+  }
+  touch() { return $('#editor').classList.contains('touch'); }
+  hist(on, at) { // パソコンの「戻る・進む」: 上のバーから出す・上のバーへ戻す
+    this.cfg.hf = on; this.cfg.hist = on ? at || this.cfg.hist || [.5, 0] : null; this.ui.app.saveSet(); this.ui.toolChanged();
+  }
+  histGrip() { // 上のバーのつまみ。下へ引き出すと、好きな所に置ける。押すだけでも出る
+    const b = this.ui.kit.btn('grip', '戻る・進むを移動', () => { if (performance.now() - (this.skip ?? -1e9) > 80) this.hist(true); }, { className: 'hu hg' });
+    b.onpointerdown = (e) => { if (e.button) return; const x = e.clientX, y = e.clientY, off = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); }, mv = (v) => { if (v.pointerId !== e.pointerId || Math.hypot(v.clientX - x, v.clientY - y) < 8) return; off(); this.hist(true); this.grab(v, { dx: 16, dy: 22, on: true }); this.drag = true; $('#hist').classList.add('drag', 'moved'); }; addEventListener('pointermove', mv); addEventListener('pointerup', off); addEventListener('pointercancel', off); }; return b;
   }
   grip(label, k) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'grip', title: tr(label) + tr('(ドラッグ) / メニュー(タップ)'), innerHTML: icon('grip') }); b.setAttribute('aria-label', tr(label)); b.dataset.pop = 1; let d = null; const el = () => $('#' + k), dock = $('#dock');
@@ -66,7 +75,7 @@ export class Bars {
       if (id.startsWith('g:')) { const l = U.groupTools(id.slice(2)), t = l.includes(sub[id]) ? sub[id] : l.includes(U.t.tool) ? U.t.tool : I.icon; kids.push(chips(l.map((x) => [x, U.toolName(x)]), t, (v) => { sub[id] = v; edit(); })); U.bar({ t, box: body }); }
       else if (P) { kids.push(el('div', { className: 'chips' }, btnT('edit', '名前を付ける', async () => { const n = await U.ask('お気に入りの名前', P.name || '', '例: 赤の細線'); if (n != null) { P.name = n.trim(); done(); } }), btnT('trash', 'お気に入りから外す', () => { S.presets = S.presets.filter((p) => p !== P); S.layout = S.layout.filter((x) => x !== id); cur = null; done(); }))); U.bar({ t: P.t, st: P.s, box: body }); }
       else if (id === 'finger') kids.push(chips([['auto', '自動(ペン検出で移動)'], ['on', '常に書く'], ['off', '常に移動']], S.finger, (v) => { S.finger = v; U.t.slide = false; done(); })); else if (id === 'osnap') kids.push(chips([[true, '入'], [false, '切']], !!S.osnap, (v) => { if (!!S.osnap !== v) U.snapToggle(); }));
-      else if (id === 'sep') body.append(el('p', {}, 'ツールの間に入れる線です')); else if (S.styles[id]) U.bar({ t: id, box: body }); else body.append(el('p', {}, 'このツールに、色や太さの設定はありません'));
+      else if (id === 'ruler') body.append(this.ruler.panel()); else if (id === 'sep') body.append(el('p', {}, 'ツールの間に入れる線です')); else if (S.styles[id]) U.bar({ t: id, box: body }); else body.append(el('p', {}, 'このツールに、色や太さの設定はありません'));
       const y = box.scrollTop; box.replaceChildren(head, ...kids, body); box.scrollTop = y;
     };
     const done = () => { U.app.saveSet(); U.toolChanged(); }, redraw = () => { if (C.hidden || C.querySelector('.ghost')) return; const c = cur; fill(true); if (c) { const L = c.on ? A : B; pick(c.on, L.children[c.i]?.dataset.id === c.id ? c.i : ids(L).indexOf(c.id)); } else pick(true, -1); }; this.redraw = redraw;
@@ -98,20 +107,50 @@ export class Bars {
   }
 }
 
-// 画面上の定規。縁の近くから書き始めると、縁に沿った直線になる
+// 画面上の定規。縁の近くから書き始めると、縁に沿った直線になる。目盛りは縮尺(なければ紙の上)のmm
+export const RULER = { c: '#ffe9a6', op: .85, h: 64, px: 0, mm: 0, tick: true }; // px:画面での長さ(0=自動) mm:実寸で決めた長さ
+const RC = [['#ffe9a6', '黄'], ['#bfe0ff', '青'], ['#c9f0c4', '緑'], ['#ffd0de', '桃'], ['#e3e7ec', '灰'], ['#2b3442', '黒']];
 class Ruler {
   constructor(ui) {
-    this.ui = ui; this.r = { x: 0, y: 0, a: 0 }; const e = (this.el = $('#ruler')); e.innerHTML = '<b></b><i data-e="-1"></i><i data-e="1"></i>'; let d = null;
-    e.onpointerdown = (v) => { v.stopPropagation(); e.setPointerCapture(v.pointerId); const s = this.at(v); d = { s, r: { ...this.r }, e: +v.target.dataset?.e || 0, num: v.target.tagName === 'B', m: false }; };
+    this.ui = ui; this.r = { x: 0, y: 0, a: 0 }; const e = (this.el = $('#ruler')); e.innerHTML = `<canvas></canvas><i data-e="-1"></i><i data-e="1"></i><span class="rc"><button type="button" data-k="a"></button><button type="button" data-k="s" data-pop="1">${icon('settings')}</button><small></small></span>`; let d = null;
+    const act = async (k) => { if (k === 's') return this.menu(); if (k !== 'a') return; const t = await ui.ask('定規の角度(度)', String(this.deg()), '', 'text'), n = parseFloat(String(t ?? '').normalize('NFKC')); if (isFinite(n)) { this.r.a = -n * Math.PI / 180; this.draw(); } };
+    e.onpointerdown = (v) => { v.stopPropagation(); e.setPointerCapture(v.pointerId); const s = this.at(v); d = { s, r: { ...this.r }, e: +v.target.dataset?.e || 0, k: v.target.closest?.('button')?.dataset.k, m: false }; if (d.k !== 's') ui.closePopups(); };
     e.onpointermove = (v) => { if (!d) return; const s = this.at(v); if (G.dist(s, d.s) > 4) d.m = true; if (!d.m) return; if (d.e) { let a = Math.atan2((s[1] - d.r.y) * d.e, (s[0] - d.r.x) * d.e); const g = Math.PI / 12, n = Math.round(a / g) * g; if (Math.abs(a - n) < .03) a = n; this.r.a = a; } else { this.r.x = d.r.x + s[0] - d.s[0]; this.r.y = d.r.y + s[1] - d.s[1]; } this.draw(); };
-    e.onpointerup = e.onpointercancel = async () => { const q = d; d = null; if (q && !q.m && q.num) { const t = await ui.ask('定規の角度(度)', String(this.deg()), '', 'text'), n = parseFloat(String(t ?? '').normalize('NFKC')); if (isFinite(n)) { this.r.a = -n * Math.PI / 180; this.draw(); } } };
+    e.onpointerup = (v) => { const q = d; d = null; if (q && !q.m) act(q.k); }; e.onpointercancel = () => { d = null; };
+    e.addEventListener('click', (v) => { if (!v.detail) act(v.target.closest('button')?.dataset.k); }); // キーボードから
+    const re = () => { if (this.on) this.draw(); }; ui.v.onview.push(re); ui.m.addEventListener('change', re);
   }
+  get s() { return { ...RULER, ...this.ui.set.ruler }; }
+  put(o) { this.ui.set.ruler = { ...this.s, ...o }; this.ui.app.saveSet(); if (this.on) this.draw(); }
   at(v) { return [v.clientX - this.ui.v.ox, v.clientY - this.ui.v.oy]; }
   deg() { let d = -this.r.a * 180 / Math.PI; d = ((d % 180) + 180) % 180; return Math.round(d * 10) / 10 % 180; }
   toggle() { const v = this.ui.v; this.on = !this.on; this.el.hidden = !this.on; if (this.on) { this.r = { x: v.W / 2, y: v.H / 2, a: 0 }; this.draw(); } return this.on; }
-  draw() { const { r, el } = this; this.L = Math.min(560, Math.max(this.ui.v.W, this.ui.v.H) * .75); this.r.x = G.clamp(r.x, 0, this.ui.v.W); this.r.y = G.clamp(r.y, 0, this.ui.v.H); el.style.width = this.L + 'px'; el.style.transform = `translate(${r.x - this.L / 2}px,${r.y - 32}px) rotate(${r.a}rad)`; const b = el.firstChild; b.textContent = this.deg() + '°'; b.style.transform = `rotate(${-r.a}rad)`; }
+  unit() { const v = this.ui.v, p = v.pageAt(this.r.x, this.r.y) || this.ui.m.pages[v.current()], f = p?.mmpp || 25.4 / 72; return { k: v.v.z / f, real: !!p?.mmpp }; } // k: 1mmが画面の何pxか
+  size() { const v = this.ui.v, S = this.s, { k } = this.unit(), M = Math.max(v.W, v.H); return G.clamp(S.mm ? S.mm * k : S.px || Math.min(560, v.W * .7), 60, M * 3); }
+  draw() {
+    const { r, el } = this, v = this.ui.v, S = this.s, u = this.unit(), L = this.L = this.size(), H = this.H = S.h; r.x = G.clamp(r.x, 0, v.W); r.y = G.clamp(r.y, 0, v.H); el.style.width = L + 'px'; el.style.height = H + 'px'; el.style.transform = `translate(${r.x - L / 2}px,${r.y - H / 2}px) rotate(${r.a}rad)`;
+    const n = parseInt(S.c.slice(1), 16), mix = [n >> 16, (n >> 8) & 255, n & 255].map((c) => c * S.op + 255 * (1 - S.op)), ink = (mix[0] * .299 + mix[1] * .587 + mix[2] * .114) > 125 ? '#1d1a10' : '#fff', up = Math.cos(r.a) < -1e-6, core = el.querySelector('.rc'); el.style.color = ink; el.dataset.thin = H < 56 ? '1' : '';
+    core.style.transform = up ? 'rotate(180deg)' : ''; core.children[0].textContent = this.deg() + '°'; core.children[0].setAttribute('aria-label', tr('定規の角度(度)')); core.children[1].setAttribute('aria-label', tr('定規の設定')); core.children[1].title = tr('定規の設定'); core.children[2].textContent = S.tick ? tr(u.real ? '実寸mm' : '紙のmm') : '';
+    const c = el.querySelector('canvas'), q = Math.min(2, devicePixelRatio || 1); c.width = Math.round(L * q); c.height = Math.round(H * q); const x = c.getContext('2d'); x.scale(q, q); x.globalAlpha = S.op; x.fillStyle = S.c; x.fillRect(0, 0, L, H); x.globalAlpha = 1; x.strokeStyle = x.fillStyle = ink; x.lineWidth = 1; x.strokeRect(.5, .5, L - 1, H - 1); this.step = 0; if (!S.tick) return;
+    let m = 10 ** Math.floor(Math.log10(5 / u.k)); m = [1, 2, 5, 10].map((z) => z * m).find((z) => z * u.k >= 5 - 1e-9) || m * 10; this.step = m; // 1目盛り(mm)。5px以上あく大きさ
+    const both = H >= 56, w = core.offsetWidth / 2 + 6, z = both ? 1 : .8, N = Math.floor(L / (m * u.k) + 1e-6), dec = Math.max(0, -Math.floor(Math.log10(m * 10) + 1e-9)); x.font = `600 ${both ? 11 : 10}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.beginPath(); let end = -99; const T = [];
+    for (let i = 0; i <= N; i++) { const X = i * m * u.k, h = (i % 10 ? (i % 5 ? 6 : 10) : 14) * z; x.moveTo(X, 0); x.lineTo(X, h); if (both) { x.moveTo(X, H); x.lineTo(X, H - h); } if (i % 10) continue; const t = (i * m).toLocaleString('en-US', { maximumFractionDigits: dec }), W = x.measureText(t).width, C = G.clamp(X, W / 2 + 3, L - W / 2 - 3); if (C - W / 2 < end + 6 || Math.abs(C - X) > W / 2 + 4) continue; end = C + W / 2; if (H < 100 && Math.abs(C - L / 2) < w + W / 2) continue; T.push([t, C]); }
+    x.stroke(); for (const [t, C] of T) for (const y of both ? [20, H - 20] : [H - 11]) { x.save(); x.translate(C, y); if (up) x.rotate(Math.PI); x.fillText(t, 0, 0); x.restore(); } this.labels = T;
+  }
+  menu() { if (!$('#pop').hidden && $('#pop .rp')) return this.ui.closePopups(); this.ui.pop({ closest: () => null, getBoundingClientRect: () => this.el.getBoundingClientRect() }, [this.panel()]); }
+  panel() { // 長さ・太さ・透明度・色・目盛り(定規の歯車と、ツールの編集画面で使う)
+    const { el } = this.ui.kit, U = this.ui, v = U.v, box = el('div', { className: 'bx rp' }), mm = () => { const n = this.size() / this.unit().k; return (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString('en-US') + 'mm'; };
+    const range = (l, min, max, step, val, txt, set, ask) => { const o = el('button', { type: 'button', className: 'val', title: tr(l) + tr('を数字で入力'), onclick: ask }, raw(txt())), g = el('input', { type: 'range', min, max, step, value: val, 'aria-label': l, oninput: () => { set(+g.value); o.textContent = txt(); } }); return el('span', { className: 'rg', role: 'group', 'aria-label': l }, l, g, o); };
+    const num = async (l, now, f) => { U.closePopups(); const t = await U.ask(l, String(now), '', 'text'), n = parseFloat(String(t ?? '').normalize('NFKC').replace(/,/g, '')); if (n > 0) { f(n); fill(); } };
+    const fill = () => { const S = this.s, M = Math.max(v.W, v.H), known = RC.some(([c]) => c === S.c), inp = el('input', { type: 'color', value: S.c, 'aria-label': 'ほかの色', oninput: () => this.put({ c: inp.value }), onchange: fill });
+      box.replaceChildren(range('長さ', 120, Math.round(M * 1.6), 1, this.size(), mm, (n) => this.put({ px: n, mm: 0 }), () => num(this.unit().real ? '定規の長さ(実寸mm)' : '定規の長さ(紙のmm)', Math.round(this.size() / this.unit().k * 10) / 10, (n) => this.put({ mm: n }))),
+        range('太さ', 40, 120, 2, S.h, () => this.s.h + '', (n) => this.put({ h: n }), () => num('太さ', S.h, (n) => this.put({ h: G.clamp(Math.round(n), 40, 120) }))),
+        range('不透明度', 10, 100, 5, S.op * 100, () => Math.round(this.s.op * 100) + '%', (n) => this.put({ op: n / 100 }), () => num('不透明度', Math.round(S.op * 100), (n) => this.put({ op: G.clamp(n, 10, 100) / 100 }))),
+        ...RC.map(([c, n]) => el('button', { type: 'button', className: 'sw' + (S.c === c ? ' on' : ''), title: n, 'aria-label': tr('色: ') + tr(n), onclick: () => { this.put({ c }); fill(); } }, el('i', { style: `background:${c}` }))), el('span', { className: 'cust sw' + (known ? '' : ' on'), title: 'ほかの色' }, el('i', known ? {} : { style: `background:${S.c}!important` }), inp),
+        el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: S.tick, onchange: (e) => this.put({ tick: e.target.checked }) }), '目盛りを出す'), el('p', {}, this.unit().real ? '目盛りは、設定した縮尺の実寸です。長さの数字を押すと、mmで決められます' : '縮尺を設定すると、目盛りが実寸になります。今は紙の上のmmです')); }; fill(); return box;
+  }
   edge(s) { // 縁の近くなら、縁へ下ろす関数を返す
-    if (!this.on) return null; const { x, y, a } = this.r, c = Math.cos(a), n = Math.sin(a), dx = s[0] - x, dy = s[1] - y, u = dx * c + dy * n, w = -dx * n + dy * c; if (Math.abs(u) > this.L / 2 + 10 || Math.abs(Math.abs(w) - 32) > 26) return null; const k = Math.sign(w) * 33;
+    if (!this.on) return null; const { x, y, a } = this.r, h = this.H / 2, c = Math.cos(a), n = Math.sin(a), dx = s[0] - x, dy = s[1] - y, u = dx * c + dy * n, w = -dx * n + dy * c; if (Math.abs(u) > this.L / 2 + 10 || Math.abs(Math.abs(w) - h) > 26) return null; const k = Math.sign(w) * (h + 1);
     return (q) => { const t = (q[0] - x) * c + (q[1] - y) * n; return [x + t * c - k * n, y + t * n + k * c]; };
   }
 }

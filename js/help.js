@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.37', d: '2026-12-30', ja: ['定規に目盛りを付けました。縮尺を設定した図面では実寸のmmで読めます。長さ・太さ・不透明度・色も変えられます', 'パソコンでも、「戻る・進む」を上のバーから引き出して好きな所に置けます', '「ページ・一覧」パネルのタブを見やすくしました。1つずつ枠で囲み、選んでいるタブは色で塗ります'], vi: ['Thước có vạch chia: bản vẽ đã đặt tỷ lệ thì đọc được mm thật. Đổi được chiều dài, độ dày, độ đậm, màu', 'Trên máy tính cũng kéo được “Hoàn tác / Làm lại” từ thanh trên ra chỗ bất kỳ', 'Các thẻ trong bảng “Trang・Danh sách” dễ nhìn hơn: mỗi thẻ có khung riêng, thẻ đang chọn được tô màu'], f: ['ruler', 'histmove', 'ptabs'] },
   { v: '1.36', d: '2026-12-30', ja: ['「勾配ブレース」に両端の引きを入れられるようにしました。芯から芯の実長と、部材の長さの両方が出ます', '勾配を「100に対して」でも入れられるようにしました。長さは図面と同じ0.1mmまでの表示です', '「計算・時計」の小窓を「−」で小さくたためるようにしました。押すと元に戻ります'], vi: ['“Giằng mái dốc” nhập được phần trừ hai đầu: có cả chiều dài tim đến tim và chiều dài thanh', 'Nhập được độ dốc trên 100. Chiều dài hiển thị đến 0.1mm như bản vẽ', 'Thu nhỏ được cửa sổ “Tính toán・Đồng hồ” bằng nút “−”, nhấn để trở lại'], f: ['bracecut', 'brace3', 'deskmini'] },
   { v: '1.35', d: '2026-12-30', x: 0, ja: ['「長さ」の絵と入力欄に、同じ番号を付けました。入力している欄の番号は、絵の上でもオレンジになります'], vi: ['Hình vẽ và ô nhập trong “Chiều dài” có cùng số. Số của ô đang nhập cũng chuyển màu cam trên hình'], f: ['trinum'] },
   { v: '1.34', d: '2026-12-30', ja: ['図面の右上の小窓(修正・確認済み)に、自由なメモを書けるようにしました。この図面だけのメモと、どの図面にも出すメモを分けられます', 'メモは、PDFと印刷の「色の意味」の表にも入れられます(初めは入りません)'], vi: ['Có thể ghi chú tự do trong khung nhỏ góc phải trên: ghi riêng cho bản vẽ này hoặc cho mọi bản vẽ', 'Có thể đưa ghi chú vào bảng ý nghĩa màu trong PDF và bản in (mặc định không thêm)'], f: ['meannote', 'meanpdf'] },
@@ -57,6 +58,8 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
   { t: ['指・ペン・マウスの操作', 'Thao tác bằng ngón tay, bút, chuột'], l: [
     ['「移動/書く」', '指1本の動作を切り替えます。ドラッグで好きな場所へ動かせます', '“Di chuyển / Vẽ”', 'Đổi thao tác của 1 ngón tay. Kéo để đặt ở chỗ tùy ý', 'mode', '1.4'],
     ['「戻る/進む」', '直前の操作を取り消し・やり直します。これもドラッグで動かせます', '“Hoàn tác / Làm lại”', 'Hủy hoặc làm lại thao tác vừa rồi. Cũng kéo đi được', 'undo', '1.5'],
+    ['パソコンで「戻る・進む」を動かす', '上のバーの「戻る」の左にある十字の矢印を、下へ引き出します。好きな所に置け、上のバーへ持っていくと元に戻ります', 'Di chuyển Hoàn tác / Làm lại trên máy tính', 'Kéo mũi tên chữ thập bên trái nút Hoàn tác ở thanh trên xuống dưới và đặt ở đâu cũng được. Kéo lên thanh trên để trả lại', 'histmove', '1.37'],
+    ['定規の目盛りと設定', '定規の真ん中の設定マークで、長さ・太さ・不透明度・色・目盛りを変えられます。縮尺を設定した図面では目盛りが実寸になり、長さも「3000」のようにmmで決められます。両端の丸で回し、角度の数字を押すと角度を入れられます', 'Vạch chia và cài đặt thước', 'Nhấn biểu tượng cài đặt giữa thước để đổi chiều dài, độ dày, độ đậm, màu và vạch chia. Bản vẽ đã đặt tỷ lệ thì vạch chia là kích thước thật, chiều dài nhập được bằng mm như “3000”. Kéo nút tròn hai đầu để xoay, nhấn số góc để nhập góc', 'ruler', '1.37'],
     ['移動で横に払う', '前後のページへ移ります(ページの横幅が画面に収まっているとき)', 'Vuốt ngang khi di chuyển', 'Sang trang trước / sau (khi chiều ngang trang vừa màn hình)', 'swipe', '1.4'],
     ['指2本', '移動と拡大・縮小', 'Hai ngón tay', 'Di chuyển và phóng to / thu nhỏ', 'pinch'],
     ['書き込みを長押し', '指やペンで約0.5秒押したままにします(パソコンは右クリック)。回転・反転・複製・メモ・削除などを選べます', 'Nhấn giữ ghi chú', 'Giữ ngón tay hoặc bút khoảng 0,5 giây (máy tính: chuột phải) để xoay, lật, nhân bản, ghi nhớ, xóa', 'press', '1.20'],
