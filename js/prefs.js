@@ -6,6 +6,7 @@ export const PDEF = { means: { on: true, pdf: 'first', l: [{ c: '#e02020', t: '�
 export const ZOOM = [[.9, '小さい'], [1, '標準'], [1.15, '大きい'], [1.3, 'とても大きい']];
 // ---- ファイル名: 日付_図面名(担当) ----
 const bad = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim();
+export const ymd = (d = new Date()) => [d.getFullYear() % 100, d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('');
 export function fileName(set, name, tail = '', d = new Date()) {
   let n = bad(name) || tr('図面'); if (!set.fname) return n + tail; const z = (v) => String(v).padStart(2, '0'), by = bad(set.author), end = by && `(${by})`; n = n.replace(/^\d{6}_/, ''); if (end && n.endsWith(end)) n = n.slice(0, -end.length); return `${z(d.getFullYear() % 100)}${z(d.getMonth() + 1)}${z(d.getDate())}_${n}${tail}${end}`;
 }
