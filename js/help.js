@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.43', d: '2026-12-30', x: 0, ja: ['「図面のピックアップ」で、青いボタンの文字「PDFを選ぶ」が見えなかったのを直しました'], vi: ['Sửa lỗi không thấy chữ “Chọn PDF” trên nút xanh ở “Lọc bản vẽ”'], f: ['pickbtn'] },
   { v: '1.42', d: '2026-12-30', ja: ['定規の両端の青い矢印をドラッグすると、定規が伸び縮みします。長さは目盛りにそろい、動かしている間はmmで出ます', '定規の上の「色・透明度」から、色と透明度をすぐ変えられます'], vi: ['Kéo mũi tên xanh ở hai đầu thước để kéo dài hoặc thu ngắn. Chiều dài khớp theo vạch và hiện bằng mm khi đang kéo', 'Nhấn “Màu, độ đậm” trên thước để đổi ngay màu và độ đậm'], f: ['stretch', 'ruler'] },
   { v: '1.41', d: '2026-12-30', ja: ['「重なり・ずれをチェック」で、寸法の線と、穴や部材の線の位置が少しだけずれている所を探せるようにしました', 'パソコンでも「移動」「書く」のボタンを出し、押したときだけ切り替わるようにしました。ペンなどを選んでも勝手に「書く」になりません'], vi: ['“Kiểm tra chồng chéo, sai lệch” tìm được chỗ đường kích thước lệch một chút với lỗ hoặc nét của hình', 'Trên máy tính cũng có nút “Di chuyển / Vẽ” và chỉ đổi khi bạn nhấn. Chọn bút không tự chuyển sang “Vẽ” nữa'], f: ['endoff', 'mode'] },
   { v: '1.40', d: '2026-12-30', ja: ['「図面のピックアップ」を追加しました。「ネットフック」などの言葉がある図面だけを集めて、PDFを作れます', '「条件を選んで出図」でも、出す図面を言葉で選べます'], vi: ['Thêm “Lọc bản vẽ”: gom các bản vẽ có từ cần tìm và tạo PDF', 'Khi xuất theo điều kiện cũng chọn được bản vẽ theo từ'], f: ['pick', 'pickout'] },
