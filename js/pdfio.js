@@ -3,6 +3,7 @@ import * as G from './geom.js';
 import { isVn, vnGlyph } from './vn.js';
 import { baseW, shape, sanitize, moveBy, runs, charW, isBox, boxPts, measureText, uid, endsOf, CKST, gridPrims, ITAL, BOLD } from './shapes.js';
 import { mkPage, pageMatrix } from './model.js';
+import { nums, strOf, rectOf, readForeign, look, canPic, pictures, picAnnot, links, sayOf } from './foreign.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
 const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark', DNO = 'ZMKDrawingNo', LEG = 'ZMKLegend'; // LEG: 「色の意味」を入れたページ(page=足したページ, burn=焼き込み済み)
@@ -23,13 +24,9 @@ function viewOf(page) { // CropBox ∩ MediaBox (pdf.jsと同じ規則)
   const r = [Math.max(m[0], c[0]), Math.max(m[1], c[1]), Math.min(m[2], c[2]), Math.min(m[3], c[3])];
   return r[2] > r[0] && r[3] > r[1] ? r : m;
 }
-const rectOf = (d) => { const r = d.lookupMaybe(N('Rect'), L().PDFArray); if (!r) return null; try { return r.asRectangle && [0, 1, 2, 3].map((i) => r.lookup(i, L().PDFNumber).asNumber()); } catch { return null; } };
-const nums = (d, k) => { const a = d.lookupMaybe(N(k), L().PDFArray); if (!a) return null; const o = []; for (let i = 0; i < a.size(); i++) { const v = a.lookup(i); if (!(v instanceof L().PDFNumber)) return null; o.push(v.asNumber()); } return o; };
-const strOf = (d, k) => { const v = d.lookup(N(k)); return v && v.decodeText ? v.decodeText() : ''; };
-
 // 戻り値 {bytes, pages, assets, foreign}。自アプリの注釈は取り除いて書き込みデータへ戻す
-export async function importPdf(bytes, srcId, convert = false) {
-  const pdf = await parse(bytes), { PDFArray, PDFDict, PDFRawStream, PDFNumber, PDFRef } = L(), assets = {}, pages = []; let removed = 0, foreign = 0;
+export async function importPdf(bytes, srcId, convert = false) { // convert: ほかのアプリの書き込みも読み替える。関数なら、読み替えられない物を絵にするときに使う
+  const pdf = await parse(bytes), { PDFArray, PDFDict, PDFRawStream, PDFNumber, PDFRef } = L(), assets = {}, pages = []; let removed = 0, foreign = 0; const pics = [];
   const assetKeys = new Map(); let touched = dropOutline(pdf);
   const orig = pdf.getPages(), added = orig.filter((g) => strOf(g.node, LEG) === 'page'); if (added.length && added.length < orig.length) { for (let i = orig.length - 1; i >= 0; i--) if (added.includes(orig[i])) pdf.removePage(i); pdf.pageCache.invalidate(); touched = true; } // 足したページは外す(保存のたびに増えないように)
   const now = pdf.getPages(); now.forEach((pg, idx) => {
@@ -38,13 +35,15 @@ export async function importPdf(bytes, srcId, convert = false) {
     const sc = pg.node.lookup(N(SCALE)); if (sc instanceof PDFNumber && sc.asNumber() > 0) page.mmpp = sc.asNumber(); const mk = strOf(pg.node, MARK); if (mk) page.mark = mk; if (strOf(pg.node, LEG) === 'burn') page.lg = 'burn'; if (pg.node.has(N(DNO))) page.dn = strOf(pg.node, DNO).slice(0, 60);
     let arr; try { arr = pg.node.lookupMaybe(N('Annots'), PDFArray); } catch { arr = null; }
     if (arr) {
-      const keep = [], drop = new Set(), gone = [];
-      for (let i = 0; i < arr.size(); i++) {
-        const ref = arr.get(i); let d = null; try { d = arr.lookup(i); } catch { /* 壊れた注釈は残す */ }
-        if (!(d instanceof PDFDict)) { keep.push(ref); continue; }
-        const own = readOwn(d, page, toBase, assets, assetKeys, pdf); if (own === LEG) { drop.add(String(ref)); gone.push(ref); touched = true; continue; } const conv = own || (convert ? readForeign(d, toBase) : null);
-        if (conv && conv.length) { page.annots.push(...conv); drop.add(String(ref)); gone.push(ref); removed++; } else { const st = d.lookup(N('Subtype')); if (st && !['/Link', '/Widget', '/Popup'].includes(String(st))) foreign++; keep.push(ref); }
+      const keep = [], drop = new Set(), gone = [], all = []; for (let i = 0; i < arr.size(); i++) { let d = null; try { d = arr.lookup(i); } catch { /* 壊れた注釈は残す */ } all.push([arr.get(i), d instanceof PDFDict ? d : null]); }
+      const K = convert ? links(all.filter((x) => x[1]).map(([ref, d]) => [String(ref), d])) : null, first = new Map();
+      for (const [ref, d] of all) {
+        if (!d) { keep.push(ref); continue; } const key = String(ref);
+        const own = readOwn(d, page, toBase, assets, assetKeys, pdf); if (own === LEG) { drop.add(key); gone.push(ref); touched = true; continue; }
+        let conv = own; if (!own && convert && !K.reply.has(key)) { conv = readForeign(d, toBase); if (!conv && typeof convert === 'function' && canPic(d)) { const x = { id: uid(), wait: true }; pics.push({ key, d, R, page, x, toBase, ref }); conv = [x]; } const g = conv && K.gid.get(key); if (g) for (const a of conv) a.gid = g; }
+        if (conv && conv.length) { page.annots.push(...conv); first.set(key, conv[0]); drop.add(key); gone.push(ref); removed++; } else { const st = d.lookup(N('Subtype')); if (st && !['/Link', '/Widget', '/Popup'].includes(String(st))) foreign++; keep.push(ref); }
       }
+      if (K) for (const [ref, d] of all) { const key = String(ref); let up = K.reply.get(key), n = 0; if (!up || drop.has(key)) continue; while (K.reply.has(up) && n++ < 50) up = K.reply.get(up); const a = first.get(up); if (!a) continue; const t = sayOf(d), k = a.type === 'note' ? 'text' : 'memo'; if (t) a[k] = (a[k] ? a[k] + '\n' : '') + t; drop.add(key); gone.push(ref); keep.splice(keep.indexOf(ref), 1); foreign--; } // 返信は、元の書き込みのメモに足す
       if (gone.length) {
         const a = pdf.context.obj([]); for (const k of keep) { const d = k instanceof PDFRef ? pdf.context.lookup(k) : k, par = d instanceof PDFDict && d.get(N('Parent')); if (par && String(d.get(N('Subtype'))) === '/Popup' && drop.has(String(par))) continue; a.push(k); }
         pg.node.set(N('Annots'), a);
@@ -53,6 +52,9 @@ export async function importPdf(bytes, srcId, convert = false) {
     pages.push(page);
   });
   if (!pages.length) throw new Error('ページがありません');
+  if (pics.length) { // 読み替えられない物は絵に。描けなければ元のまま残す
+    const got = await pictures(pdf, pics, convert).catch((e) => { console.warn(e); return new Map(); }); for (const { key, d, page, x, toBase, ref } of pics) { const g = got.get(key), id = uid(), a = g && picAnnot(d, toBase, g.R, id), i = page.annots.indexOf(x); if (a) { assets[id] = g.u; if (x.gid) a.gid = x.gid; if (x.memo) a.memo = (a.memo ? a.memo + '\n' : '') + x.memo; page.annots[i] = a; continue; } page.annots.splice(i, 1); removed--; foreign++; const pn = now[pages.indexOf(page)].node, l = pn.lookupMaybe(N('Annots'), PDFArray); if (l) l.push(ref); }
+  }
   for (const p of pages) for (const a of p.annots) if (a.type === 'link' && /^#\d+$/.test(a.to || '')) a.to = pages[now.indexOf(orig[+a.to.slice(1)])]?.id; // ページ番号→ページ
   touched ||= removed > 0; if (touched) sweep(pdf.context);
   return { bytes: touched ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, converted: removed };
@@ -95,35 +97,12 @@ function readOwn(d, page, toBase, assets, keys, pdf) {
     return [a];
   } catch { return null; }
 }
-const pairs = (v, m) => { const o = []; for (let i = 0; i + 1 < v.length; i += 2) o.push(G.apply(m, [v[i], v[i + 1]])); return o; };
-const toHex = (c) => { if (!c || !c.length) return null; const k = c.length === 1 ? [c[0], c[0], c[0]] : c.length === 4 ? [0, 1, 2].map((i) => (1 - c[i]) * (1 - c[3])) : c; return '#' + k.map((v) => Math.round(G.clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); };
-const when = (d) => { for (const k of ['CreationDate', 'M']) { const v = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:(Z)|([+-])(\d\d)'?(\d\d)?)?/.exec(strOf(d, k) || ''); if (!v) continue; const n = v.slice(1, 7).map((x) => (x ? +x : 0)), q = [n[0], (n[1] || 1) - 1, n[2] || 1, n[3], n[4], n[5]], t = v[7] || v[8] ? Date.UTC(...q) - (v[8] ? (v[8] === '-' ? -1 : 1) * (+v[9] * 60 + +(v[10] || 0)) * 6e4 : 0) : new Date(...q).getTime(); if (t > 0) return t; } }; // 書いた日時
-function readForeign(d, m) { // 他ソフトの注釈 → 編集可能な書き込み
-  try {
-    const st = String(d.lookup(N('Subtype'))), { PDFDict, PDFNumber, PDFArray } = L(), color = toHex(nums(d, 'C')) || '#000000', fo = ['FillOpacity', 'ca'].map((k) => d.lookup(N(k))).find((v) => v instanceof PDFNumber)?.asNumber(), fill = fo === 0 ? undefined : toHex(nums(d, 'IC')) || undefined;
-    const bs = d.lookup(N('BS')), bw = bs instanceof PDFDict && bs.lookup(N('W')), bd = nums(d, 'Border'), width = bw instanceof PDFNumber ? bw.asNumber() : bd ? bd[2] : 1, dash = bs instanceof PDFDict && String(bs.lookup(N('S'))) === '/D' ? 'dash' : undefined;
-    const ca = d.lookup(N('CA')), op = ca instanceof PDFNumber ? ca.asNumber() : 1, base = { color, width, op, dash, t: when(d) }, r = rectOf(d), be = d.lookup(N('BE')), cl = be instanceof PDFDict && String(be.lookup(N('S'))) === '/C';
-    const out = (a) => { const x = sanitize({ ...base, ...a }); return x ? [x] : null; }, box = () => { const b = G.bboxOf(pairs(r, m)), rd = nums(d, 'RD'), i = rd ? (rd[0] + rd[1] + rd[2] + rd[3]) / 4 : width / 2; return { x: b[0] + i, y: b[1] + i, w: Math.max(1, b[2] - b[0] - 2 * i), h: Math.max(1, b[3] - b[1] - 2 * i) }; };
-    if (d.get(N('IT')) && st !== '/FreeText') return null; // 寸法など特殊なものは元の見た目を維持
-    if (st === '/Ink') { const l = d.lookup(N('InkList'), PDFArray), gid = l.size() > 1 ? uid() : undefined, o = []; for (let i = 0; i < l.size(); i++) { const q = l.lookup(i, PDFArray), v = []; for (let j = 0; j < q.size(); j++) v.push(q.lookup(j, PDFNumber).asNumber()); const a = sanitize({ ...base, type: 'ink', pts: pairs(v, m), gid }); if (a) o.push(a); } return o.length ? o : null; }
-    if (st === '/Square') return out({ type: 'rect', ...box(), fill, cloud: cl });
-    if (st === '/Circle') return out({ type: 'ellipse', ...box(), fill });
-    if (st === '/Line') { const le = d.lookup(N('LE')), e = le instanceof PDFArray ? [String(le.get(0)), String(le.get(1))] : [], ar = (s) => /Arrow/.test(s || ''); if (String(d.get(N('Cap'))) === 'true') return null; return out({ type: 'line', pts: pairs(nums(d, 'L'), m), arrow: (ar(e[1]) ? 1 : 0) | (ar(e[0]) ? 2 : 0) }); }
-    if (st === '/PolyLine') return out({ type: 'polyline', pts: pairs(nums(d, 'Vertices'), m) });
-    if (st === '/Polygon') return out({ type: 'polygon', pts: pairs(nums(d, 'Vertices'), m), fill, cloud: cl });
-    if (st === '/FreeText') { const da = strOf(d, 'DA'), z = /([\d.]+)\s+Tf/.exec(da), c = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg/.exec(da), g = /([\d.]+)\s+g\b/.exec(da), cl2 = String(d.get(N('IT'))) === '/FreeTextCallout' ? nums(d, 'CL') : null, b = G.bboxOf(pairs(r, m)); return out({ type: 'text', x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1], text: strOf(d, 'Contents'), size: z && +z[1] > 0 ? +z[1] : 12, color: c ? toHex([+c[1], +c[2], +c[3]]) : g ? toHex([+g[1]]) : '#000000', leader: cl2 ? pairs(cl2, m)[0] : undefined, fill: toHex(nums(d, 'C')) || undefined, border: width > 0 && !!bs }); }
-  } catch { /* 読めないものは元のまま残す */ }
-  return null;
-}
-
 // 他ソフトの注釈を、見た目のまま図面に焼き込む(印刷では注釈が出ない端末があるため)
 function burnAnnots(pg, ctx) {
   const { PDFArray, PDFDict, PDFStream, PDFNumber } = L(), l = pg.node.lookupMaybe(N('Annots'), PDFArray); if (!l) return; const keep = []; for (const r of l.asArray()) {
     try {
       const d = ctx.lookup(r), t = String(d.lookup(N('Subtype'))), fl = d.lookup(N('F')), hide = fl instanceof PDFNumber && fl.asNumber() & 2, box = rectOf(d); if (['/Link', '/Popup'].includes(t) || hide || !box) { if (t !== '/Popup') keep.push(r); continue; }
-      let ref = d.lookup(N('AP'))?.get(N('N')), f = ctx.lookup(ref); if (f instanceof PDFDict && !(f instanceof PDFStream)) { ref = f.get(d.get(N('AS')) || N('Off')); f = ctx.lookup(ref); } if (!(f instanceof PDFStream) || ref === f) { keep.push(r); continue; }
-      const b = nums(f.dict, 'BBox'), m = nums(f.dict, 'Matrix') || [1, 0, 0, 1, 0, 0]; if (!b) { keep.push(r); continue; } const q = G.bboxOf(G.corners([Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])]).map((c) => G.apply(m, c))), R = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])], sx = q[2] - q[0] > 1e-6 ? (R[2] - R[0]) / (q[2] - q[0]) : 1, sy = q[3] - q[1] > 1e-6 ? (R[3] - R[1]) / (q[3] - q[1]) : 1;
-      f.dict.set(N('Type'), N('XObject')); f.dict.set(N('Subtype'), N('Form')); const n = pg.node.newXObject('Zf', ref); pg.pushOperators(L().pushGraphicsState(), L().concatTransformationMatrix(sx, 0, 0, sy, R[0] - q[0] * sx, R[1] - q[1] * sy), L().drawObject(n), L().popGraphicsState());
+      const k = look(d, ctx); if (!k) { keep.push(r); continue; } const n = pg.node.newXObject('Zf', k.ref); pg.pushOperators(L().pushGraphicsState(), L().concatTransformationMatrix(...k.cm), L().drawObject(n), L().popGraphicsState());
     } catch { keep.push(r); }
   }
   if (keep.length) pg.node.set(N('Annots'), ctx.obj(keep)); else pg.node.delete(N('Annots'));

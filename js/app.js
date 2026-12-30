@@ -86,7 +86,7 @@ class App {
   async show(doc, bytes) {
     this.side.close();
     this.v.reset(); for (const s in bytes) await this.v.load(s, bytes[s]); this.texts = new Map(); this.snaps = new Map(); this.links = new Map(); this.olc = null; $('#home').hidden = true; $('#editor').hidden = false; this.v.resize(); this.m.open(doc); this.v.layout(); this.ui.closePanel(); this.ui.q = ''; this.ui.psel.clear(); this.t.countId = null; this.ui.bars.apply(); this.t.use('hand'); this.v.fit(0); if (doc.view) { Object.assign(this.v.v, { z: doc.view.z }); this.v.cur = Math.min(doc.view.p, doc.pages.length - 1); if (this.v.single) { this.v.layout(); this.v.fit(this.v.cur); } else this.v.fit(this.v.cur); }
-    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this); this.co.open();
+    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this); this.co.open(); this.offer();
   }
   async leave() { this.t.closeEditor(); this.side.close(); if (this.m.doc) await this.flush(true); await this.co.close(); this.t.shot.clear(); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
   home() { return this.leave(); }
@@ -157,11 +157,21 @@ class App {
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert(ok) { // ok: 確認済み。変換できたら true
-    if (!ok && !await this.ui.confirm('他ソフトの注釈を編集可能にする', '線・図形・手書き・文字の注釈を、このアプリの書き込みに変換します。見た目が少し変わることがあります。変換後は「元に戻す」で戻せません(元のPDFファイルは変わりません)。', '変換する')) return;
-    try { await this.ui.busy('変換しています'); const d = this.m.doc, map = {}, by = {}; let n = 0, fo = 0; const used = [...new Set(d.pages.map((p) => p.src).filter(Boolean))]; for (const s of used) { const id = S.uid(), r = await IO.importPdf(await DB.getFile(s), id, true); map[s] = { id, pages: r.pages }; by[id] = r.bytes; n += r.converted; fo += r.foreign; await DB.putFile(id, r.bytes); Object.assign(d.assets, r.assets); }
-      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, clean: false, updated: Date.now() }; await H.snap(this, 'before', { label: tr('変換する前') }); doc.sources = [...doc.sources, ...old]; await this.show(doc, by); await this.flush(true); this.ui.toast(`${n}件を編集可能にしました` + (fo ? `(${fo}件は表示のみ)` : '')); return true;
+    if (!ok && !await this.ui.confirm('ほかのアプリの書き込みを直せるようにする', '線・図形・手書き・文字を、このアプリの書き込みに読み替えます。読み替えられない物は、動かせる絵になります。見た目が少し変わることがあります。元のPDFファイルは変わりません。前の状態には「途中の状態」から戻せます。', '直せるようにする')) return;
+    try { await this.ui.busy('変換しています'); const d = this.m.doc, map = {}, by = {}; let n = 0, fo = 0; const used = [...new Set(d.pages.map((p) => p.src).filter(Boolean))]; for (const s of used) { const id = S.uid(), r = await IO.importPdf(await DB.getFile(s), id, (b) => this.v.pictures(b)); map[s] = { id, pages: r.pages }; by[id] = r.bytes; n += r.converted; fo += r.foreign; await DB.putFile(id, r.bytes); Object.assign(d.assets, r.assets); }
+      const pages = d.pages.map((p) => { if (!p.src) return p; const q = map[p.src]; return { ...p, src: q.id, annots: [...S && this.m.clone(q.pages[p.idx].annots), ...p.annots] }; }), old = d.sources, doc = { ...d, pages, sources: Object.values(map).map((x) => x.id), foreign: fo, fask: true, clean: false, updated: Date.now() }; await H.snap(this, 'before', { label: tr('変換する前') }); doc.sources = [...doc.sources, ...old]; await this.show(doc, by); await this.flush(true); this.ui.toast(fo ? `${n}件を直せるようにしました(${fo}件は表示のみ)` : `${n}件を直せるようにしました`, '選んで直す', () => this.t.use('select')); return true;
     } catch (e) { this.fail(e); }
   }
+  async offer() { // 開いたとき: ほかのアプリの書き込みがあれば、直せるようにするか聞く
+    const d = this.m.doc, k = this.set.conv; if (!d?.foreign || d.fask || d.co || k === 'no') return; if (k === 'auto') return this.convert(true); const { el } = this.ui.kit, ck = el('input', { type: 'checkbox' });
+    const r = await this.ui.dialog('ほかのアプリの書き込みがあります', [`ほかのPDFアプリで書いた物が${d.foreign}件あります。このアプリで選んで、動かす・消す・色を変えるなどができるようにしますか?`, '元のPDFファイルは変わりません。見た目が少し変わることがあります。', el('label', { className: 'ck' }, ck, '次からは聞かずに直せるようにする')], [['今はそのまま', null], ['直せるようにする', 'ok', 'primary']]); if (this.m.doc !== d) return;
+    if (r !== 'ok') { d.fask = true; this.pending = true; this.flush(); return; } if (ck.checked) { this.set.conv = 'auto'; this.saveSet(); } return this.convert(true);
+  }
+  async foreignAt(p, q) { // 押した所に、ほかのアプリの書き込みがあるか(紙いっぱいの枠は除く)
+    if (!p?.src || !this.m.doc?.foreign) return false; const k = 'f' + p.src + '/' + p.idx; let l = this.links.get(k); if (!l) { const no = ['Link', 'Widget', 'Popup']; l = (await (await this.v.docs[p.src].getPage(p.idx + 1)).getAnnotations()).filter((a) => !no.includes(a.subtype)).map((a) => a.rect).filter((r) => (r[2] - r[0]) * (r[3] - r[1]) < p.w * p.h * .5); this.links.set(k, l); }
+    const [x, y] = G.apply(pageMatrix(p), q); return l.some((r) => x >= r[0] - 3 && x <= r[2] + 3 && y >= r[1] - 3 && y <= r[3] + 3);
+  }
+  tapForeign(p, q) { this.foreignAt(p, q).then((y) => { if (y) this.ui.toast('ほかのアプリの書き込みです', '直せるようにする', () => this.convert(true)); }).catch(() => {}); }
   // ---- 操作 ----
   undo() { this.t.closeEditor(); if (this.t.poly) { this.t.poly.pts.pop(); if (!this.t.poly.pts.length) { this.t.poly = null; this.ui.polyBar(false); } this.t.overlay(); return; } this.m.undo(); this.ui.status(); }
   redo() { this.m.redo(); this.ui.status(); }

@@ -246,7 +246,7 @@ export class Tools {
     this.m.mapAnnots(ids, (a) => fn(g.orig.get(a.id)), g.key);
   }
   marqueeUp(g, s, e) {
-    if (!g.moved) { this.m.select([]); return; } const p = g.p || this.v.pageAt(...s); if (!p) return this.m.select([]); const P = this.m.page(p.id), S2 = g.lasso ? g.pts : G.corners(G.bboxOf([g.s0, s])), poly = S2.map((q) => this.v.toPage(p, ...q));
+    if (!g.moved) { this.m.select([]); const p = this.v.pageAt(...s); if (p) this.ui.app.tapForeign(p, this.v.toPage(p, ...s)); return; } const p = g.p || this.v.pageAt(...s); if (!p) return this.m.select([]); const P = this.m.page(p.id), S2 = g.lasso ? g.pts : G.corners(G.bboxOf([g.s0, s])), poly = S2.map((q) => this.v.toPage(p, ...q));
     const ids = P.annots.filter((a) => { const o = S.outline(a); return o.filter((q) => G.inPoly(q, poly)).length >= o.length * (g.lasso ? .6 : .999); }).map((a) => a.id); this.m.select(ids, e.shiftKey);
   }
   dbl(s) { if (!['select', 'lasso', 'hand'].includes(this.tool)) return; const h = this.hitAt(s); if (h?.a.type === 'text') this.editText(h.p, h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }

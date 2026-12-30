@@ -34,6 +34,11 @@ export class Viewer {
     const task = pdfjs.getDocument({ data: bytes.slice(), password, cMapUrl: V + 'cmaps/', cMapPacked: true, standardFontDataUrl: V + 'standard_fonts/', wasmUrl: V + 'wasm/', iccUrl: V + 'iccs/', isEvalSupported: false });
     return (this.docs[id] = await task.promise);
   }
+  async pictures(bytes) { // 1ページずつ、背景なしの絵にする
+    const task = pdfjs.getDocument({ data: bytes, cMapUrl: V + 'cmaps/', cMapPacked: true, standardFontDataUrl: V + 'standard_fonts/', wasmUrl: V + 'wasm/', iccUrl: V + 'iccs/', isEvalSupported: false }), d = await task.promise, o = [];
+    try { for (let i = 1; i <= d.numPages; i++) try { const pg = await d.getPage(i), v = pg.getViewport({ scale: 1 }), s = Math.min(4, 2400 / Math.max(v.width, v.height)), w = pg.getViewport({ scale: s }), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w.width)); c.height = Math.max(1, Math.round(w.height)); await pg.render({ canvasContext: c.getContext('2d'), viewport: w, background: 'rgba(0,0,0,0)', annotationMode: 0 }).promise; o.push(c.toDataURL('image/png')); free(c); pg.cleanup(); } catch (e) { console.warn(e); o.push(null); } } finally { task.destroy(); }
+    return o;
+  }
   reset() { this.gen++; this.job?.cancel?.(); for (const d of Object.values(this.docs)) d.loadingTask?.destroy(); this.docs = {}; for (const b of this.base.values()) free(b.c); for (const b of this.detail.values()) free(b.c); this.base.clear(); this.detail.clear(); this.imgs.clear(); this.failed.clear(); this.marks = []; this.cur = 0; }
   image(id) {
     let i = this.imgs.get(id); if (i) return i.ok ? i.im : null;
