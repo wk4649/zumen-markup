@@ -71,7 +71,7 @@ export class UI {
     const act = (ic, label, f, on) => btn(ic, label, f, { className: on ? 'on' : '' });
     switch (id) {
       case 'checks': return act('checks', 'チェックリスト', () => this.openPanel('check')); case 'image': return act('image', '画像を挿入', () => A.pickImage()); case 'sign': return act('sign', '署名・登録した書き込み', () => this.openPanel('lib')); case 'undo': return act('undo', '元に戻す', () => A.undo()); case 'redo': return act('redo', 'やり直す', () => A.redo()); case 'fit': return act('rect', '全体を表示', () => this.v.fit()); case 'scale': return act('scale', '縮尺を設定', () => this.scale()); case 'custom': return act('settings', 'ツールの並び替え、編集', () => this.bars.customize());
-      case 'osnap': return act('magnet', '図面の線・端点に吸着', () => this.snapToggle(), S.osnap); case 'ruler': return act('ruler', '定規', () => { if (this.ruler.toggle()) this.toast('定規の縁に沿ってペンで書くと直線になります。両端の丸で回転、角度の数字をタップで指定'); this.toolChanged(); }, this.ruler.on);
+      case 'osnap': return act('magnet', '図面の線・端点に吸着', () => this.snapToggle(), S.osnap); case 'ruler': return act('ruler', '定規', () => { if (this.ruler.toggle()) this.toast('定規の縁に沿って書くと直線になります。両端の青い矢印で伸び縮み、上の丸で回転できます'); this.toolChanged(); }, this.ruler.on);
       case 'finger': return act('finger', `指の動作: ${this.t.fingerDraws() ? '書く' : '移動'}`, () => { const w = this.t.fingerDraws(); this.t.slide = false; S.finger = w ? 'off' : 'on'; A.saveSet(); this.toolChanged(); this.toast(S.finger === 'on' ? '指1本で書けます(移動は指2本)' : '指は移動専用です(書くのはペン)'); }, this.t.fingerDraws());
       default: return act(id, TOOLN[id], () => { this.fav[id] = null; A.pick(id); }, t === id && !this.favOn(t));
     }

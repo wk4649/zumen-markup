@@ -112,11 +112,11 @@ export const RULER = { c: '#ffe9a6', op: .85, h: 64, px: 0, mm: 0, tick: true };
 const RC = [['#ffe9a6', '黄'], ['#bfe0ff', '青'], ['#c9f0c4', '緑'], ['#ffd0de', '桃'], ['#e3e7ec', '灰'], ['#2b3442', '黒']];
 class Ruler {
   constructor(ui) {
-    this.ui = ui; this.r = { x: 0, y: 0, a: 0 }; const e = (this.el = $('#ruler')); e.innerHTML = `<canvas></canvas><i data-e="-1"></i><i data-e="1"></i><span class="rc"><button type="button" data-k="a"></button><button type="button" data-k="s" data-pop="1">${icon('settings')}</button><small></small></span>`; let d = null;
+    this.ui = ui; this.r = { x: 0, y: 0, a: 0 }; const e = (this.el = $('#ruler')); e.innerHTML = `<canvas></canvas>${[-1, 1].map((n) => `<i data-e="${n}" class="tn">${icon('rotr')}</i><i data-l="${n}" class="st">${icon('stretch')}</i>`).join('')}<span class="rc"><button type="button" data-k="a"></button><button type="button" data-k="s" data-pop="1">${icon('tone')}<span></span></button><small></small></span>`; let d = null;
     const act = async (k) => { if (k === 's') return this.menu(); if (k !== 'a') return; const t = await ui.ask('定規の角度(度)', String(this.deg()), '', 'text'), n = parseFloat(String(t ?? '').normalize('NFKC')); if (isFinite(n)) { this.r.a = -n * Math.PI / 180; this.draw(); } };
-    e.onpointerdown = (v) => { v.stopPropagation(); e.setPointerCapture(v.pointerId); const s = this.at(v); d = { s, r: { ...this.r }, e: +v.target.dataset?.e || 0, k: v.target.closest?.('button')?.dataset.k, m: false }; if (d.k !== 's') ui.closePopups(); };
-    e.onpointermove = (v) => { if (!d) return; const s = this.at(v); if (G.dist(s, d.s) > 4) d.m = true; if (!d.m) return; if (d.e) { let a = Math.atan2((s[1] - d.r.y) * d.e, (s[0] - d.r.x) * d.e); const g = Math.PI / 12, n = Math.round(a / g) * g; if (Math.abs(a - n) < .03) a = n; this.r.a = a; } else { this.r.x = d.r.x + s[0] - d.s[0]; this.r.y = d.r.y + s[1] - d.s[1]; } this.draw(); };
-    e.onpointerup = (v) => { const q = d; d = null; if (q && !q.m) act(q.k); }; e.onpointercancel = () => { d = null; };
+    e.onpointerdown = (v) => { v.stopPropagation(); e.setPointerCapture(v.pointerId); const s = this.at(v); d = { s, r: { ...this.r }, e: +v.target.dataset?.e || 0, l: +v.target.dataset?.l || 0, L: this.L, k: v.target.closest?.('button')?.dataset.k, m: false }; if (d.k !== 's') ui.closePopups(); };
+    e.onpointermove = (v) => { if (!d) return; const s = this.at(v); if (G.dist(s, d.s) > 4) d.m = true; if (!d.m) return; if (d.l) return this.stretch(d, s); if (d.e) { const an = (p) => Math.atan2(p[1] - d.r.y, p[0] - d.r.x); let a = d.r.a + an(s) - an(d.s); const g = Math.PI / 12, n = Math.round(a / g) * g; if (Math.abs(a - n) < .03) a = n; this.r.a = a; } else { this.r.x = d.r.x + s[0] - d.s[0]; this.r.y = d.r.y + s[1] - d.s[1]; } this.draw(); };
+    e.onpointerup = (v) => { const q = d; d = null; if (q && !q.m) act(q.k); else if (q?.l) { ui.app.saveSet(); this.draw(); } }; e.onpointercancel = () => { d = null; this.draw(); };
     e.addEventListener('click', (v) => { if (!v.detail) act(v.target.closest('button')?.dataset.k); }); // キーボードから
     const re = () => { if (this.on) this.draw(); }; ui.v.onview.push(re); ui.m.addEventListener('change', re);
   }
@@ -124,13 +124,19 @@ class Ruler {
   put(o) { this.ui.set.ruler = { ...this.s, ...o }; this.ui.app.saveSet(); if (this.on) this.draw(); }
   at(v) { return [v.clientX - this.ui.v.ox, v.clientY - this.ui.v.oy]; }
   deg() { let d = -this.r.a * 180 / Math.PI; d = ((d % 180) + 180) % 180; return Math.round(d * 10) / 10 % 180; }
+  stretch(d, s) { // 端のつまみで伸び縮み。反対の端と角度は動かさない
+    const v = this.ui.v, S = this.s, { k } = this.unit(), ux = Math.cos(d.r.a) * d.l, uy = Math.sin(d.r.a) * d.l, far = Math.min(ux > 1e-6 ? (v.W - d.r.x) / ux : ux < -1e-6 ? -d.r.x / ux : 1e9, uy > 1e-6 ? (v.H - d.r.y) / uy : uy < -1e-6 ? -d.r.y / uy : 1e9), hi = Math.min(Math.max(v.W, v.H) * 3, d.L + 2 * far); // 真ん中が画面の外へ出ない長さまで
+    let L = d.L + (s[0] - d.s[0]) * ux + (s[1] - d.s[1]) * uy; if (this.step) L = Math.round(L / k / this.step) * this.step * k; L = Math.max(60, Math.min(L, hi)); // 目盛りにそろえる
+    this.r.x = d.r.x + ux * (L - d.L) / 2; this.r.y = d.r.y + uy * (L - d.L) / 2; this.ui.set.ruler = { ...S, ...(S.mm ? { mm: L / k } : { px: L, mm: 0 }) }; this.draw(); this.el.querySelector('.rc button').textContent = this.len();
+  }
+  len() { const n = this.size() / this.unit().k; return (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString('en-US') + 'mm'; }
   toggle() { const v = this.ui.v; this.on = !this.on; this.el.hidden = !this.on; if (this.on) { this.r = { x: v.W / 2, y: v.H / 2, a: 0 }; this.draw(); } return this.on; }
   unit() { const v = this.ui.v, p = v.pageAt(this.r.x, this.r.y) || this.ui.m.pages[v.current()], f = p?.mmpp || 25.4 / 72; return { k: v.v.z / f, real: !!p?.mmpp }; } // k: 1mmが画面の何pxか
   size() { const v = this.ui.v, S = this.s, { k } = this.unit(), M = Math.max(v.W, v.H); return G.clamp(S.mm ? S.mm * k : S.px || Math.min(560, v.W * .7), 60, M * 3); }
   draw() {
     const { r, el } = this, v = this.ui.v, S = this.s, u = this.unit(), L = this.L = this.size(), H = this.H = S.h; r.x = G.clamp(r.x, 0, v.W); r.y = G.clamp(r.y, 0, v.H); el.style.width = L + 'px'; el.style.height = H + 'px'; el.style.transform = `translate(${r.x - L / 2}px,${r.y - H / 2}px) rotate(${r.a}rad)`;
     const n = parseInt(S.c.slice(1), 16), mix = [n >> 16, (n >> 8) & 255, n & 255].map((c) => c * S.op + 255 * (1 - S.op)), ink = (mix[0] * .299 + mix[1] * .587 + mix[2] * .114) > 125 ? '#1d1a10' : '#fff', up = Math.cos(r.a) < -1e-6, core = el.querySelector('.rc'); el.style.color = ink; el.dataset.thin = H < 56 ? '1' : '';
-    core.style.transform = up ? 'rotate(180deg)' : ''; core.children[0].textContent = this.deg() + '°'; core.children[0].setAttribute('aria-label', tr('定規の角度(度)')); core.children[1].setAttribute('aria-label', tr('定規の設定')); core.children[1].title = tr('定規の設定'); core.children[2].textContent = S.tick ? tr(u.real ? '実寸mm' : '紙のmm') : '';
+    core.style.transform = up ? 'rotate(180deg)' : ''; core.children[0].textContent = this.deg() + '°'; core.children[0].setAttribute('aria-label', tr('定規の角度(度)')); core.children[1].setAttribute('aria-label', tr('定規の設定')); core.children[1].title = tr('定規の設定'); core.children[1].lastChild.textContent = L < 340 ? '' : tr('色・透明度'); core.children[2].textContent = S.tick ? tr(u.real ? '実寸mm' : '紙のmm') : '';
     const c = el.querySelector('canvas'), q = Math.min(2, devicePixelRatio || 1); c.width = Math.round(L * q); c.height = Math.round(H * q); const x = c.getContext('2d'); x.scale(q, q); x.globalAlpha = S.op; x.fillStyle = S.c; x.fillRect(0, 0, L, H); x.globalAlpha = 1; x.strokeStyle = x.fillStyle = ink; x.lineWidth = 1; x.strokeRect(.5, .5, L - 1, H - 1); this.step = 0; if (!S.tick) return;
     let m = 10 ** Math.floor(Math.log10(5 / u.k)); m = [1, 2, 5, 10].map((z) => z * m).find((z) => z * u.k >= 5 - 1e-9) || m * 10; this.step = m; // 1目盛り(mm)。5px以上あく大きさ
     const both = H >= 56, w = core.offsetWidth / 2 + 6, z = both ? 1 : .8, N = Math.floor(L / (m * u.k) + 1e-6), dec = Math.max(0, -Math.floor(Math.log10(m * 10) + 1e-9)); x.font = `600 ${both ? 11 : 10}px system-ui,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.beginPath(); let end = -99; const T = [];
@@ -139,14 +145,14 @@ class Ruler {
   }
   menu() { if (!$('#pop').hidden && $('#pop .rp')) return this.ui.closePopups(); this.ui.pop({ closest: () => null, getBoundingClientRect: () => this.el.getBoundingClientRect() }, [this.panel()]); }
   panel() { // 長さ・太さ・透明度・色・目盛り(定規の歯車と、ツールの編集画面で使う)
-    const { el } = this.ui.kit, U = this.ui, v = U.v, box = el('div', { className: 'bx rp' }), mm = () => { const n = this.size() / this.unit().k; return (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString('en-US') + 'mm'; };
+    const { el } = this.ui.kit, U = this.ui, v = U.v, box = el('div', { className: 'bx rp' }), mm = () => this.len();
     const range = (l, min, max, step, val, txt, set, ask) => { const o = el('button', { type: 'button', className: 'val', title: tr(l) + tr('を数字で入力'), onclick: ask }, raw(txt())), g = el('input', { type: 'range', min, max, step, value: val, 'aria-label': l, oninput: () => { set(+g.value); o.textContent = txt(); } }); return el('span', { className: 'rg', role: 'group', 'aria-label': l }, l, g, o); };
     const num = async (l, now, f) => { U.closePopups(); const t = await U.ask(l, String(now), '', 'text'), n = parseFloat(String(t ?? '').normalize('NFKC').replace(/,/g, '')); if (n > 0) { f(n); fill(); } };
     const fill = () => { const S = this.s, M = Math.max(v.W, v.H), known = RC.some(([c]) => c === S.c), inp = el('input', { type: 'color', value: S.c, 'aria-label': 'ほかの色', oninput: () => this.put({ c: inp.value }), onchange: fill });
-      box.replaceChildren(range('長さ', 120, Math.round(M * 1.6), 1, this.size(), mm, (n) => this.put({ px: n, mm: 0 }), () => num(this.unit().real ? '定規の長さ(実寸mm)' : '定規の長さ(紙のmm)', Math.round(this.size() / this.unit().k * 10) / 10, (n) => this.put({ mm: n }))),
-        range('太さ', 40, 120, 2, S.h, () => this.s.h + '', (n) => this.put({ h: n }), () => num('太さ', S.h, (n) => this.put({ h: G.clamp(Math.round(n), 40, 120) }))),
+      box.replaceChildren(...RC.map(([c, n]) => el('button', { type: 'button', className: 'sw' + (S.c === c ? ' on' : ''), title: n, 'aria-label': tr('色: ') + tr(n), onclick: () => { this.put({ c }); fill(); } }, el('i', { style: `background:${c}` }))), el('span', { className: 'cust sw' + (known ? '' : ' on'), title: 'ほかの色' }, el('i', known ? {} : { style: `background:${S.c}!important` }), inp),
         range('不透明度', 10, 100, 5, S.op * 100, () => Math.round(this.s.op * 100) + '%', (n) => this.put({ op: n / 100 }), () => num('不透明度', Math.round(S.op * 100), (n) => this.put({ op: G.clamp(n, 10, 100) / 100 }))),
-        ...RC.map(([c, n]) => el('button', { type: 'button', className: 'sw' + (S.c === c ? ' on' : ''), title: n, 'aria-label': tr('色: ') + tr(n), onclick: () => { this.put({ c }); fill(); } }, el('i', { style: `background:${c}` }))), el('span', { className: 'cust sw' + (known ? '' : ' on'), title: 'ほかの色' }, el('i', known ? {} : { style: `background:${S.c}!important` }), inp),
+        range('長さ', 120, Math.round(M * 1.6), 1, this.size(), mm, (n) => this.put({ px: n, mm: 0 }), () => num(this.unit().real ? '定規の長さ(実寸mm)' : '定規の長さ(紙のmm)', Math.round(this.size() / this.unit().k * 10) / 10, (n) => this.put({ mm: n }))),
+        range('太さ', 40, 120, 2, S.h, () => this.s.h + '', (n) => this.put({ h: n }), () => num('太さ', S.h, (n) => this.put({ h: G.clamp(Math.round(n), 40, 120) }))),
         el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: S.tick, onchange: (e) => this.put({ tick: e.target.checked }) }), '目盛りを出す'), el('p', {}, this.unit().real ? '目盛りは、設定した縮尺の実寸です。長さの数字を押すと、mmで決められます' : '縮尺を設定すると、目盛りが実寸になります。今は紙の上のmmです')); }; fill(); return box;
   }
   edge(s) { // 縁の近くなら、縁へ下ろす関数を返す
