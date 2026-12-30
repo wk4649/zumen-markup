@@ -71,7 +71,7 @@ function overlap(t, r) { // 文字の囲みどうしの重なり(tの向きで�
   let w = 0, h = 0; for (const c of t.ch) { const x = Math.min(c[1], b[2]) - Math.max(c[0], b[0]), y = Math.min(c[3], b[3]) - Math.max(c[2], b[1]); if (x > 0 && y > 0) { w += x; h = Math.max(h, y); } } return w ? [w, h] : null;
 }
 export const num = (s) => { const m = /^(?:\(|（)?(\d{1,3}(?:,\d{3})+|\d{2,6})(\.\d{1,2})?(?:\)|）)?$/.exec(s.normalize('NFKC').trim()); return m ? +m[1].replace(/,/g, '') + +(m[2] || 0) : 0; };
-function dims(R) { // 寸法の文字ごとに、寸法線と両端の候補を探す
+export function dims(R) { // 寸法の文字ごとに、寸法線と両端の候補を探す
   const D = []; for (const t of R.texts) {
     const val = num(t.s); if (val < 20) continue; const cx = (t.b[0] + t.b[2]) / 2, H = t.h; let best = null;
     for (const s of nearSegs(R, grow(G.bboxOf(t.q), H))) { const a = local(t, s.a), b = local(t, s.b); if (Math.abs(a[1] - b[1]) > .02 * Math.abs(a[0] - b[0]) + .1) continue; const y = (a[1] + b[1]) / 2; if (y > -.02 * H || y < -H * .9) continue; if (Math.min(a[0], b[0]) > cx || Math.max(a[0], b[0]) < cx) continue; if (!best || y > best.y) best = { s, y }; }
@@ -138,5 +138,5 @@ export function check(R, o = {}) { // → { items:[{k,b,...}], dims, scales }
       const alt = Q.pairs[i].some((p) => Q.S.some((z) => Math.abs(p[2] / z.s - 1) < .02)); items.push({ k: 'dim', b: G.bboxOf(d.t.q), s: d.t.s, val: d.val, got, scale: s, line: [d.t.at(q[0], d.y), d.t.at(q[1], d.y)], c: marks === 2 && !alt && Q.S[0].n > used * .6 && r > .5 && r < 2 ? 1 : 0 }); });
     if (Q.S.length && on.end) items.push(...ends(R, D, Q, ok)); Q.ok = ok.filter(Boolean).length; Q.used = used; if (o.debug) return { D, Q, okL: ok };
   }
-  return { items, dims: D.length, used: Q.used || 0, ok: Q.ok || 0, scales: Q.S, texts: T.length, lines: R.segs.length, images: R.images };
+  return { items, dims: D.length, used: Q.used || 0, ok: Q.ok || 0, scales: Q.S, D, texts: T.length, lines: R.segs.length, images: R.images };
 }
