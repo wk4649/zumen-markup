@@ -180,3 +180,5 @@ dialog[open]:has(>.slk){width:min(620px,calc(100vw - 20px));display:flex;flex-di
 .cbulk{display:flex;gap:6px;margin-left:auto}.cbulk button{min-height:40px;padding:0 14px;font-weight:600;white-space:nowrap}.cbulk button:first-child:not(:only-child){border-color:var(--brand);color:var(--brand)}.cbulk button:disabled{opacity:.4}
 .cway>span{white-space:nowrap}@media (max-width:560px){.cway{flex-wrap:wrap;overflow:visible}.cway>span{flex-basis:100%}.cway button{padding:0 9px;font-size:13px}.cbulk button,.cmv button{min-height:36px;padding:0 8px;font-size:13px}.csum{gap:5px}.csum p{flex-basis:100%}}
 @media (max-width:560px){.col .chips.cway{flex-wrap:wrap!important;overflow:visible!important}.col .chips.cway>span{flex:0 0 100%}}
+#renew{display:inline-flex;align-items:center;gap:6px;margin-left:auto;min-height:40px;padding:0 14px;font-weight:600;white-space:nowrap}#renew~#lang{margin-left:0}
+@media (max-width:640px){#renew{order:2}#renew~#lang{width:auto}}
