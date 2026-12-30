@@ -182,3 +182,4 @@ dialog[open]:has(>.slk){width:min(620px,calc(100vw - 20px));display:flex;flex-di
 @media (max-width:560px){.col .chips.cway{flex-wrap:wrap!important;overflow:visible!important}.col .chips.cway>span{flex:0 0 100%}}
 #renew{display:inline-flex;align-items:center;gap:6px;margin-left:auto;min-height:40px;padding:0 14px;font-weight:600;white-space:nowrap}#renew~#lang{margin-left:0}
 @media (max-width:640px){#renew{order:2}#renew~#lang{width:auto}}
+.ct.into{outline:3px solid var(--solid,#1f5fd0);outline-offset:3px;border-radius:10px}
