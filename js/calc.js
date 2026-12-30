@@ -25,6 +25,13 @@ export function pitch({ s, p, t, h }, b) { // 勾配: s:10に対して p:100に�
 export function brace(a, b, h) { // 屋根面のブレース。a:勾配と直角の平面寸法 b:勾配の方向の平面寸法 h:高低差
   const L = Math.hypot(a, b, h); return { L, r: Math.hypot(b, h), t: Math.atan2(Math.hypot(b, h), a) / D, i: Math.asin(h / L) / D };
 }
+// 図面の( )の寸法が合っているか。a:ヨコ b:タテ s:勾配(10に対して) L:芯から芯 m:部材 e1,e2:両端の引き。入れた分だけ調べる
+export function checkBrace({ a, b, s, L, m, e1, e2 }) {
+  const R = [], r1 = (v) => Math.round(v * 10) / 10, C = a > 0 && b > 0 && s >= 0 ? brace(a, b, b * s / 10).L : null, add = (k, given, want, tip) => { const d = r1(given - r1(want)), z = Math.abs(d); R.push({ k, given, want: r1(want), d, ok: z < .15 ? 2 : z < 1.05 ? 1 : 0, ...(z < .15 ? {} : tip?.()) }); }; // ok 2:合う 1:1mm以内の差 0:合わない
+  if (C != null && L > 0) add('L', L, C, () => { const near = (v) => Math.abs(L - v) < .15; if (near(brace(b, a, a * s / 10).L)) return { tip: 'swap' }; if (near(Math.hypot(a, b))) return { tip: 'flat' }; const h2 = L * L - a * a - b * b; return h2 >= 0 && Math.sqrt(h2) / b <= 1 ? { tip: 'slope', v: Math.sqrt(h2) / b * 100 } : {}; });
+  const base = L > 0 ? L : C; if (m > 0 && base != null && e1 >= 0 && e2 >= 0) add('m', m, base - e1 - e2, () => { const q = [e1, e2].find((e) => e > 0 && Math.abs(m - (base - e)) < .15); return q != null ? { tip: 'one' } : {}; });
+  return R;
+}
 export function ratio(r) { // a:b = c:d。空いている1つを返す
   const { a, b, c, d } = r, e = ['a', 'b', 'c', 'd'].filter((k) => r[k] == null); if (e.length !== 1) return null; const v = { a: () => b * c / d, b: () => a * d / c, c: () => a * d / b, d: () => b * c / a }[e[0]](); return Number.isFinite(v) ? { k: e[0], v } : null;
 }
