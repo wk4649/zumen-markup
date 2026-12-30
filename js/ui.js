@@ -60,27 +60,33 @@ export class UI {
   // ---- ツール ----
   // 並べ替えの対象になる項目
   item(id) {
-    if (id === 'sep') return { label: '区切り' }; if (id.startsWith('g:')) { const g = id.slice(2); return { label: tr(GN[g]) + ' ▾', icon: this.last[g] }; }
+    if (id === 'sep') return { label: '区切り' }; if (id.startsWith('g:')) { const g = id.slice(2); return { label: tr(GN[g]) + ' ▾', icon: this.last[g], color: this.inkOf(this.last[g])?.c }; }
     if (id.startsWith('fav:')) { const f = this.set.presets.find((p) => p.id === id.slice(4)); return f ? { label: raw('★' + (f.name || tr(TOOLN[f.t]))), icon: f.t, color: f.s.color } : null; }
-    return { image: { label: '画像', icon: 'image' }, sign: { label: '署名・登録', icon: 'sign' }, finger: { label: '指で書く', icon: 'finger' }, osnap: { label: '図面に吸着', icon: 'magnet' }, ruler: { label: '定規', icon: 'ruler' }, custom: { label: '並び替え・編集', icon: 'settings' }, checks: { label: 'チェックリスト', icon: 'checks' }, undo: { label: '元に戻す', icon: 'undo' }, redo: { label: 'やり直す', icon: 'redo' }, fit: { label: '全体表示', icon: 'rect' }, scale: { label: '縮尺', icon: 'scale' } }[id] || (TOOLN[id] ? { label: TOOLN[id], icon: id } : null);
+    return { image: { label: '画像', icon: 'image' }, sign: { label: '署名・登録', icon: 'sign' }, finger: { label: '指で書く', icon: 'finger' }, osnap: { label: '図面に吸着', icon: 'magnet' }, ruler: { label: '定規', icon: 'ruler' }, custom: { label: '並び替え・編集', icon: 'settings' }, checks: { label: 'チェックリスト', icon: 'checks' }, undo: { label: '元に戻す', icon: 'undo' }, redo: { label: 'やり直す', icon: 'redo' }, fit: { label: '全体表示', icon: 'rect' }, scale: { label: '縮尺', icon: 'scale' } }[id] || (TOOLN[id] ? { label: TOOLN[id], icon: id, color: this.inkOf(id)?.c } : null);
   }
   groupTools(g) { return GROUPS[g]; }
   toolName(t) { return TOOLN[t]; }
   allItems() { return [...Object.keys(GROUPS).map((g) => 'g:' + g), ...this.set.presets.map((p) => 'fav:' + p.id), ...Object.keys(TOOLN).filter((t) => t !== 'calib' && t !== 'image'), 'image', 'sign', 'checks', 'osnap', 'ruler', 'finger', 'undo', 'redo', 'fit', 'scale', 'custom']; }
   keyItems() { return Object.keys(TOOLN).filter((t) => t !== 'calib' && t !== 'image'); }
+  // ツールの今の色(c)・濃さ(op)・太さや文字の大きさ(n)。色も太さもない道具は null
+  inkOf(t, s = t === 'stamp' ? this.set.stamp && lookOf(this.set) : this.baseStyle(t)) {
+    if (!s || !(['pen', 'hl', 'eraser', 'text', 'callout', 'word', 'ck', 'note', 'audio', 'link', 'laser', 'stamp'].includes(t) || LINET.includes(t) || CLOSEDT.includes(t) || /^(t-(hl|ul|sq|st)|m-.+)$/.test(t))) return null;
+    const n = ['text', 'callout', 'word', 'ck'].includes(t) ? s.size : ['pen', 'hl', 'eraser'].includes(t) || LINET.includes(t) || CLOSEDT.includes(t) || (t.startsWith('m-') && t !== 'm-count') ? s.width : 0; return { c: t === 'eraser' ? '' : s.color || '#999', op: Math.max(.25, s.op ?? 1), n: n ? String(Math.round(n * 100) / 100) : '' };
+  }
+  inkTag(k) { return k ? [...(k.c ? [el('i', { style: `background:${k.c};opacity:${k.op}` })] : []), el('em', { 'aria-hidden': 'true' }, raw(k.n))] : []; }
   railItem(id) {
     const t = this.t.tool, A = this.app, S = this.set, I = this.item(id); if (!I) return null; if (id === 'sep') return el('hr');
-    if (id.startsWith('g:')) { const g = id.slice(2), cur = this.last[g], on = GROUPS[g].includes(t) && !this.solo(t) && !this.favOn(t), b = btn(cur, `${tr(GN[g])}(${tr(TOOLN[cur])})`, () => { const again = GROUPS[g].includes(this.t.tool) && !this.solo(this.t.tool); if (!again || this.favOn(cur)) { this.toBase(cur); A.pick(cur); } const n = $(`#rail [data-g=${g}]`) || b; if (g !== 'select' || again) this.pop(n, GROUPS[g].map((x) => btnT(x, TOOLN[x], () => { this.closePopups(); this.toBase(x); A.pick(x); }, { className: this.t.tool === x ? 'on' : '' })).concat(g === 'measure' ? [el('hr'), btnT('scale', '縮尺を設定', () => { this.closePopups(); this.scale(); })] : [])); }, { className: 'more' + (on ? ' on' : '') }); b.dataset.g = g; b.dataset.pop = 1; return b; }
+    if (id.startsWith('g:')) { const g = id.slice(2), cur = this.last[g], on = GROUPS[g].includes(t) && !this.solo(t) && !this.favOn(t), b = btn(cur, `${tr(GN[g])}(${tr(TOOLN[cur])})`, () => { const again = GROUPS[g].includes(this.t.tool) && !this.solo(this.t.tool); if (!again || this.favOn(cur)) { this.toBase(cur); A.pick(cur); } const n = $(`#rail [data-g=${g}]`) || b; if (g !== 'select' || again) this.pop(n, GROUPS[g].map((x) => { const r = btnT(x, TOOLN[x], () => { this.closePopups(); this.toBase(x); A.pick(x); }, { className: this.t.tool === x ? 'on' : '' }), k = this.inkOf(x); if (k) r.append(el('span', { className: 'ik' }, ...this.inkTag(k).reverse())); return r; }).concat(g === 'measure' ? [el('hr'), btnT('scale', '縮尺を設定', () => { this.closePopups(); this.scale(); })] : [])); }, { className: 'more' + (on ? ' on' : '') }); b.dataset.g = g; b.dataset.pop = 1; const k = this.inkOf(cur); if (k) { b.classList.add('ink'); b.append(...this.inkTag(k)); } return b; }
     if (id.startsWith('fav:')) {
-      const f = S.presets.find((p) => p.id === id.slice(4)), on = t === f.t && this.favOn(t) === f, b = btn(f.t, `お気に入り: ${f.name || tr(TOOLN[f.t])}`, () => { if (on) return this.toolMenu(b, id); this.useFav(f); }, { className: 'fav' + (on ? ' on' : '') });
-      b.dataset.pop = 1; b.append(el('i', { style: `background:${f.s.color || '#999'};opacity:${Math.max(.25, f.s.op ?? 1)}` }), el('em', { 'aria-hidden': 'true' }, raw(String(Math.round((f.s.width ?? f.s.size ?? 0) * 100) / 100 || '')))); return b;
+      const f = S.presets.find((p) => p.id === id.slice(4)), on = t === f.t && this.favOn(t) === f, b = btn(f.t, `お気に入り: ${f.name || tr(TOOLN[f.t])}`, () => { if (on) return this.toolMenu(b, id); this.useFav(f); }, { className: 'fav ink' + (on ? ' on' : '') });
+      b.dataset.pop = 1; b.append(...this.inkTag(this.inkOf(f.t, f.s))); return b;
     }
     const act = (ic, label, f, on) => btn(ic, label, f, { className: on ? 'on' : '' });
     switch (id) {
       case 'checks': return act('checks', 'チェックリスト', () => this.openPanel('check')); case 'image': return act('image', '画像を挿入', () => A.pickImage()); case 'sign': return act('sign', '署名・登録した書き込み', () => this.openPanel('lib')); case 'undo': return act('undo', '元に戻す', () => A.undo()); case 'redo': return act('redo', 'やり直す', () => A.redo()); case 'fit': return act('rect', '全体を表示', () => this.v.fit()); case 'scale': return act('scale', '縮尺を設定', () => this.scale()); case 'custom': return act('settings', 'ツールの並び替え、編集', () => this.bars.customize());
       case 'osnap': return act('magnet', '図面の線・端点に吸着', () => this.snapToggle(), S.osnap); case 'ruler': return act('ruler', '定規', () => { const on = this.ruler.toggle(), tip = on && S.rulerTip < 3; this.toolChanged(); if (tip) { S.rulerTip++; A.saveSet(); this.ruler.menu(true); } else if (on) this.toast('定規の縁に沿って書くと直線になります。両端の青い矢印で伸び縮み、上の丸で回転できます'); }, this.ruler.on);
       case 'finger': return act('finger', `指の動作: ${this.t.fingerDraws() ? '書く' : '移動'}`, () => { const w = this.t.fingerDraws(); this.t.slide = false; S.finger = w ? 'off' : 'on'; A.saveSet(); this.toolChanged(); this.toast(S.finger === 'on' ? '指1本で書けます(移動は指2本)' : '指は移動専用です(書くのはペン)'); }, this.t.fingerDraws());
-      default: return act(id, TOOLN[id], () => { this.toBase(id); A.pick(id); }, t === id && !this.favOn(t));
+      default: { const b = act(id, TOOLN[id], () => { this.toBase(id); A.pick(id); }, t === id && !this.favOn(t)), k = this.inkOf(id); if (k) { b.classList.add('ink'); b.append(...this.inkTag(k)); } return b; }
     }
   }
   favOn(t) { const S = this.set, f = S.presets.find((p) => p.id === this.fav[t] && p.t === t); return f && S.layout.includes('fav:' + f.id) && S.styles[t] === f.s ? f : null; } // 使っているお気に入り。光るのは、これか元のツールのどちらか1つ
