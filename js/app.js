@@ -37,7 +37,7 @@ const DEF = {
   styles: { pen: { color: '#e02020', width: 1.6, op: 1, press: true }, hl: { color: '#ffe600', width: 14, op: .8 }, eraser: { width: 26, part: false }, text: { color: '#e02020', size: 14, border: false }, callout: { color: '#e02020', size: 14 }, note: { color: '#ffd54a', width: 1 },
     ...Object.fromEntries(['line', 'arrow', 'polyline', 'curve', 'rect', 'ellipse', 'polygon', 'cloud', 'cloudpoly', ...Object.keys(S.PRESET)].map((t) => [t, { color: '#e02020', width: 1.5, op: 1, ...(t === 'arrow' ? { ends: ['none', 'arrow'] } : {}) }])), ...Object.fromEntries([['t-hl', '#ffe600', .6], ['t-ul', '#e02020', 1], ['t-sq', '#e02020', 1], ['t-st', '#e02020', 1], ['link', '#1557d6', 1], ['laser', '#ff2020', 1], ['audio', '#9fd0ff', 1]].map(([t, color, op]) => [t, { color, op, width: 1 }])), stamp: { op: 1 }, word: { color: '#e02020', size: 14 }, ck: { color: '#d01818', size: 16, op: 1 }, ...Object.fromEntries(['m-dist', 'm-path', 'm-rect', 'm-area', 'm-angle', 'm-count', 'calib'].map((t) => [t, { color: '#1557d6', width: 1, size: 11, op: 1, unit: 'mm' }])) },
   presets: [{ t: 'pen', s: { color: '#e02020', width: 1.6, op: 1, press: true } }, { t: 'pen', s: { color: '#1557d6', width: 1.6, op: 1, press: true } }, { t: 'hl', s: { color: '#ffe600', width: 14, op: .8 } }],
-  ...PDEF, look: LOOK, lang: '', seen: '', finger: 'auto', cutName: true, wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
+  ...PDEF, look: LOOK, lang: '', seen: '', finger: 'auto', follow: false, mvTip: 0, cutName: true, wheelZoom: false, snap: false, hold: true, side: 'left', single: false, author: '', stamps: [], dateStamp: ['確認', '{日付}', ''], stamp: { text: '確認済', color: '#d01818' }, tool: 'hand',
   checks: SAMPLE, pal: [], ui: UIDEF, size: 'm', barMin: false, osnap: false, grid: '', keys: { v: 'select', l: 'lasso', p: 'pen', h: 'hl', e: 'eraser', t: 'text', m: 'm-dist', a: 'arrow', r: 'rect', c: 'cloud', n: 'note' } };
 
 class App {
@@ -164,7 +164,7 @@ class App {
   // ---- 操作 ----
   undo() { this.t.closeEditor(); if (this.t.poly) { this.t.poly.pts.pop(); if (!this.t.poly.pts.length) { this.t.poly = null; this.ui.polyBar(false); } this.t.overlay(); return; } this.m.undo(); this.ui.status(); }
   redo() { this.m.redo(); this.ui.status(); }
-  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.openPanel('lib'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); } }
+  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.openPanel('lib'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (this.t.slide && this.set.mvTip < 5) { this.set.mvTip++; this.saveSet(); this.ui.toast('今は「移動」です。書くときは「書く」を押します', '書く', () => this.t.write(true)); } if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); } }
   setScale(p, mmpp, all) { this.m.commit(this.m.pages.map((q) => (all || q.id === p.id ? { ...q, mmpp } : q))); this.ui.toast(`縮尺を ${this.ui.ratio(mmpp)} にしました`); this.ui.bar(); }
   async pickImage() { const f = await this.choose($('#img')); if (f) this.addImage(f); }
   async addImage(file) {

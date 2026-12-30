@@ -1,4 +1,4 @@
-// 図面のチェック: 文字と線の重なり、文字どうしの重なり、枠・欄からのはみ出し、寸法値と描かれた長さの食い違い。PDFの中の線と文字だけを使う(画像・線で描かれた文字は対象外)
+// 図面のチェック: 文字と線の重なり、文字どうしの重なり、枠・欄からのはみ出し、寸法値と描かれた長さの食い違い、寸法の補助線と穴・部材の線のずれ。PDFの中の線と文字だけを使う(画像・線で描かれた文字は対象外)
 import * as G from './geom.js';
 import { OPS } from '../vendor/pdfjs/pdf.min.mjs';
 const CELL = 24, STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]), FILL = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
@@ -95,8 +95,34 @@ export function scales(D) { // そのページで使われている縮尺(複数
   for (let k = 0; k < 6 && left.length >= 3; k++) { let b = null; const C = [...new Set(left.map((i) => base[i]?.[2]).filter(Boolean).map((r) => { const n = STD.find((s) => Math.abs(r / s - 1) < .006); return n || Math.round(r * 20) / 20; }))]; for (const s of C) { const n = left.filter((i) => base[i] && tol(i, base[i], s)), w = n.length + (STD.includes(s) ? .5 : 0); if (!b || w > b.w) b = { s, n, w }; } if (!b || b.n.length < (STD.includes(b.s) ? 3 : 5)) break; const m = b.n.map((i) => base[i][2]).sort((x, y) => x - y); if (!STD.includes(b.s)) b.s = m[m.length >> 1]; S.push({ s: b.s, n: b.n.length }); left = left.filter((i) => !b.n.includes(i)); }
   return { S, pairs, base, tol };
 }
+function marks(R) { // 穴・ボルトの中心: 小さな十字と丸
+  const M = [], g = new Map(), done = new Map(), put = (m) => { const x = Math.round(m.p[0]), y = Math.round(m.p[1]); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((done.get((x + i) + ',' + (y + j)) || []).some((q) => G.dist(q.p, m.p) < .1)) return; const k = x + ',' + y; (done.get(k) || done.set(k, []).get(k)).push(m); M.push(m); };
+  for (const s of R.segs) { if (s.l < 1 || s.l > 9) continue; const m = G.mid(s.a, s.b), x = Math.round(m[0]), y = Math.round(m[1]); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [q, n] of g.get((x + i) + ',' + (y + j)) || []) if (G.dist(n, m) < .12 && Math.abs(q.l - s.l) < s.l * .06 && Math.abs((s.b[0] - s.a[0]) * (q.b[0] - q.a[0]) + (s.b[1] - s.a[1]) * (q.b[1] - q.a[1])) < .02 * s.l * q.l) put({ p: m, k: '+' }); const k = x + ',' + y; (g.get(k) || g.set(k, []).get(k)).push([s, m]); }
+  for (const r of R.rounds) if (r.full && r.r > .4 && r.r < 5) put({ p: r.o, k: 'o' }); return M;
+}
+function ends(R, D, Q, okL) { // 寸法の補助線を絵の方へたどり、その先の穴の列・部材の線と少しだけずれている所を探す
+  const M = marks(R).filter((m) => !D.some((d) => { const l = local(d.t, m.p); return Math.abs(l[1] - d.y) < .4 && l[0] > d.lo - 1 && l[0] < d.hi + 1; })), out = [], least = (l) => l.reduce((a, c) => (Math.abs(c.dx) < Math.abs(a.dx) ? c : a));
+  D.forEach((d, i) => {
+    if (!okL[i]) return; const z = Q.S.find((s) => Q.pairs[i].some((q) => Q.tol(i, q, s.s))); if (!z) return; const q = Q.pairs[i].find((v) => Q.tol(i, v, z.s)), mm = PT * z.s, H = d.t.h, tol = Math.max(.13, 2.5 / mm), lim = Math.min(12 / mm, 2.5);
+    q.slice(0, 2).forEach((x, e) => {
+      const W = [1, -1].map((dir) => { // 補助線の先端までたどる
+        let tip = d.y; const reach = H * 4, seen = new Set(), C = [], used = new Set(), load = (y0, y1) => { const n = Math.max(1, Math.ceil(Math.abs(y1 - y0) / 10)); for (let k = 0; k <= n; k++) { const c = d.t.at(x, y0 + (y1 - y0) * k / n); for (const g of nearSegs(R, grow([...c, ...c], 3))) { if (seen.has(g)) continue; seen.add(g); const a = local(d.t, g.a), b = local(d.t, g.b), h = Math.abs(a[1] - b[1]); if (h > .8 && Math.abs(a[0] - b[0]) < .02 * h + .02) C.push([(a[0] + b[0]) / 2, Math.min(a[1] * dir, b[1] * dir), Math.max(a[1] * dir, b[1] * dir)]); } } };
+        for (let grew = true; grew;) { grew = false; load(tip, tip + dir * reach); for (const c of C) if (!used.has(c) && Math.abs(c[0] - x) < .12 && c[1] <= tip * dir + 1 && c[2] > tip * dir - .5) { used.add(c); if (c[2] > tip * dir) { tip = c[2] * dir; grew = true; } } } return { dir, tip, C, used, reach, on: Math.abs(tip - d.y) >= H * .8 };
+      }), two = W[0].on && W[1].on;
+      for (const { dir, tip, C, used, reach, on } of W) {
+        if (!on) continue; const F = []; for (const m of M) { const l = local(d.t, m.p), g = (l[1] - tip) * dir; if (g > -.3 * H && g < reach && Math.abs(l[0] - x) <= lim) F.push({ dx: l[0] - x, g, k: m.k, p: m.p }); } let b, n = 0, N = F;
+        if (F.length) { const g0 = Math.min(...F.map((m) => m.g)); N = F.filter((m) => m.g < g0 + H); b = least(N); n = F.filter((m) => m.g < g0 + H * 2 && Math.abs(m.dx - b.dx) < .1).length; if (n < 2 && b.k === 'o') continue; }
+        else { N = C.filter((c) => !used.has(c) && c[2] - c[1] > H * .8 && c[1] > tip * dir - .3 * H && c[1] < tip * dir + H * 1.5 && Math.abs(c[0] - x) <= lim).map((c) => ({ dx: c[0] - x, g: Math.max(0, c[1] - tip * dir), k: '|', p: d.t.at(c[0], Math.max(c[1], tip * dir) * dir) })); if (!N.length) continue; b = least(N); }
+        if (Math.abs(b.dx) < tol || N.some((m) => Math.abs(m.dx + b.dx) < .12)) continue; // 合っている、または両側に同じだけ離れた線・穴がある(板や穴の中心を指している)
+        if (C.some((c) => !used.has(c) && Math.abs(c[0] - x) < tol && c[2] > tip * dir - .5 && c[1] < tip * dir + Math.max(0, b.g) + 1)) continue; // 手前にぴったり合う線がある
+        const off = b.dx * mm, tp = d.t.at(x, tip), box = grow(G.bboxOf([tp, b.p]), Math.max(2.5, H * .35)), it = { k: 'end', b: box, s: d.t.s, val: d.val, off: Math.abs(off), fix: d.val + (e ? off : -off), hole: b.k !== '|', scale: z.s, line: [d.t.at(x, d.y), d.t.at(x, tip + dir * Math.max(0, b.g))], at: b.p, c: n > 1 && !two && Math.abs(off) <= 8 ? 1 : 0 };
+        const same = out.find((o) => G.dist(o.line[1], it.line[1]) < 1 && Math.abs(o.off - it.off) < .5); if (same) { if (it.c > same.c || (it.c === same.c && it.val < same.val)) Object.assign(same, it); } else out.push(it); // 同じ補助線を使う寸法は1つにまとめる
+      }
+    });
+  }); return out;
+}
 export function check(R, o = {}) { // → { items:[{k,b,...}], dims, scales }
-  const on = { line: 1, text: 1, out: 1, dim: 1, ...o }, items = [], T = R.texts, grid = new Map(), D = dims(R), Q = scales(D), narrow = (d) => { const l = d.E.filter((x) => x <= d.cx + .1).at(-1), r = d.E.find((x) => x > (l ?? d.cx) + .1); return l != null && r != null && r - l <= 1.6 ? [l, r] : null; }, own = new Map(D.map((d, i) => [d.t, Q.base[i] || narrow(d)])), hs = T.map((t) => t.h).sort((a, b) => a - b), tiny = (hs[Math.floor(hs.length * .7)] || 0) * .55;
+  const on = { line: 1, text: 1, out: 1, dim: 1, end: 1, ...o }, items = [], T = R.texts, grid = new Map(), D = dims(R), Q = scales(D), narrow = (d) => { const l = d.E.filter((x) => x <= d.cx + .1).at(-1), r = d.E.find((x) => x > (l ?? d.cx) + .1); return l != null && r != null && r - l <= 1.6 ? [l, r] : null; }, own = new Map(D.map((d, i) => [d.t, Q.base[i] || narrow(d)])), hs = T.map((t) => t.h).sort((a, b) => a - b), tiny = (hs[Math.floor(hs.length * .7)] || 0) * .55;
   for (const t of T) {
     const box = G.bboxOf(t.q); if (box[2] < 0 || box[3] < 0 || box[0] > R.W || box[1] > R.H) continue;
     if (on.out && (box[0] < -.5 || box[1] < -.5 || box[2] > R.W + .5 || box[3] > R.H + .5)) { items.push({ k: 'out', b: box, s: t.s, c: 1 }); continue; }
@@ -110,7 +136,7 @@ export function check(R, o = {}) { // → { items:[{k,b,...}], dims, scales }
       if (d.t.s.length > 4 && !/[.,(]/.test(d.t.s) && d.E.some((x) => x > d.t.b[0] + w * .2 && x < d.t.b[2] - w * .2)) return; // となりの寸法とつながって読めた数字
       if ((r > 2.5 || r < .4) && Math.abs(r / 10 - 1) > .03 && Math.abs(r * 10 - 1) > .03) return; // 端を取り違えた可能性が高い
       const alt = Q.pairs[i].some((p) => Q.S.some((z) => Math.abs(p[2] / z.s - 1) < .02)); items.push({ k: 'dim', b: G.bboxOf(d.t.q), s: d.t.s, val: d.val, got, scale: s, line: [d.t.at(q[0], d.y), d.t.at(q[1], d.y)], c: marks === 2 && !alt && Q.S[0].n > used * .6 && r > .5 && r < 2 ? 1 : 0 }); });
-    Q.ok = ok.filter(Boolean).length; Q.used = used; if (o.debug) return { D, Q, okL: ok };
+    if (Q.S.length && on.end) items.push(...ends(R, D, Q, ok)); Q.ok = ok.filter(Boolean).length; Q.used = used; if (o.debug) return { D, Q, okL: ok };
   }
   return { items, dims: D.length, used: Q.used || 0, ok: Q.ok || 0, scales: Q.S, texts: T.length, lines: R.segs.length, images: R.images };
 }

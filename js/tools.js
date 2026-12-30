@@ -9,9 +9,10 @@ export const POLY = { line: 2, arrow: 2, callout: 2, polyline: 1e9, curve: 1e9, 
 const CLOSED = ['polygon', 'cloudpoly', 'm-area'], SHAPES = ['rect', 'ellipse', 'cloud', ...Object.keys(S.PRESET), 'm-rect'], AREA = ['text', 'link', 'shot', 'redact', 't-hl', 't-ul', 't-sq', 't-st', 't-copy'], HOLD = 560;
 const LINEK = ['color', 'width', 'op', 'dash', 'ends', 'hs', 'cs', 'fill', 'fop', 'hatch', 'hg'];
 
+const NOW = ['calib', 'shot', 'refer', 't-copy']; // 選んだらすぐ1回使うもの。「移動」のままでも働く
 export class Tools {
   constructor(model, view, ui, set) {
-    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = []; this.shot = new Shot(this);
+    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.mv = true; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = []; this.shot = new Shot(this);
     const s = view.stage, on = (t, f, o) => s.addEventListener(t, f, o);
     on('pointerdown', (e) => this.down(e)); on('pointermove', (e) => this.move(e)); on('pointerup', (e) => this.up(e)); on('pointercancel', (e) => this.up(e, true)); on('pointerleave', () => { if (!this.g) { this.hover = null; this.overlay(); } });
     on('contextmenu', (e) => e.preventDefault()); for (const t of ['touchstart', 'touchmove']) on(t, (e) => { if (e.target === view.live) e.preventDefault(); }, { passive: false });
@@ -20,7 +21,9 @@ export class Tools {
   }
   pos(e) { return [e.clientX - this.v.ox, e.clientY - this.v.oy]; }
   st(t = this.tool) { return this.set.styles[t] || this.set.styles.line; }
-  use(t) { this.endPoly(true); this.closeEditor(); this.shot.r = null; this.v.live.style.cursor = ''; this.tool = t; this.slide = false; if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.v.stage.dataset.tool = t; this.ui.app.refer?.used(t); this.overlay(); this.ui.toolChanged(); }
+  use(t) { this.endPoly(true); this.closeEditor(); this.shot.r = null; this.v.live.style.cursor = ''; this.tool = t; if (t === 'hand') this.mv = true; this.slide = this.pc() && this.mv && t !== 'hand' && !NOW.includes(t); if (!['hand', 'select', 'lasso', 'calib'].includes(t)) this.lastDraw = t; if (!['select', 'lasso'].includes(t) && this.m.sel.size) this.m.select([]); this.sn = null; this.v.live.style.mixBlendMode = t === 'hl' ? 'multiply' : ''; if (this.set.osnap) this.ui.app.prepSnap(); this.ui.app.refer?.used(t); this.overlay(); this.ui.toolChanged(); }
+  pc() { return !this.set.follow && matchMedia('(pointer:fine)').matches; } // パソコン: 「移動」「書く」は押したときだけ切り替わり、ツールを選んでも変わらない(設定で前の動きにもできる)
+  write(w) { this.mv = !w; if (w && this.tool === 'hand') return this.ui.app.pick(this.lastDraw || 'pen'); this.slide = !w && this.tool !== 'hand'; this.v.live.style.cursor = ''; this.overlay(); this.ui.toolChanged(); }
   fingerDraws() { if (this.slide) return false; const f = this.set.finger; return f === 'on' || (f === 'auto' && !this.penSeen); }
   wheel(e) { e.preventDefault(); if (!this.m.doc) return; this.stopInertia(); const k = e.deltaMode ? 32 : 1, zoom = e.ctrlKey || e.metaKey || this.set.wheelZoom; if (zoom) this.v.zoomAt(Math.exp(-G.clamp(e.deltaY * k, -240, 240) * (e.ctrlKey && Math.abs(e.deltaY) < 30 ? .01 : .0022)), ...this.pos(e)); else if (this.v.single && !e.shiftKey && this.v.rects[this.v.cur].h * this.v.v.z <= this.v.H) { const t = performance.now(); if (t - (this.lw || 0) > 250) { this.lw = t; this.v.go(this.v.cur + Math.sign(e.deltaY)); } } else this.v.pan(-(e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : -e.deltaY * k); }
   // ---- ポインタの振り分け ----
@@ -36,7 +39,7 @@ export class Tools {
     let mode = this.tool;
     if (e.button === 1 || this.space) mode = 'hand'; else if (e.button === 2 && !pen) { this.ptr.delete(e.pointerId); if (this.shot.inside(s)) this.shot.copy(); else pressMenu(this.ui, s); return; }
     if (pen && (e.buttons & 32 || e.button === 5)) mode = 'eraser'; else if (pen && (e.buttons & 2 || e.button === 2)) mode = 'lasso';
-    if (touch && mode !== 'hand' && !this.fingerDraws() && !(['select', 'lasso'].includes(mode) && this.grab(s)) && !this.shot.hit(s, 22)) mode = 'hand';
+    if (mode !== 'hand' && (touch ? !this.fingerDraws() : !pen && this.slide) && !(['select', 'lasso'].includes(mode) && this.grab(s)) && !this.shot.hit(s, 22)) mode = 'hand';
     this.begin(mode, s, e); if (e.pointerType !== 'mouse' || this.g?.k === 'shot') this.armHold(s, touch);
   }
   touches() { return [...this.ptr.values()].filter((p) => p.touch); }
@@ -44,7 +47,7 @@ export class Tools {
   armHold(s, touch) { clearTimeout(this.ht); if (this.poly && !this.g?.first) return; this.ht = setTimeout(() => { if (!this.g || this.g.moved || this.g.k === 'pinch') return; const tap = this.g, c = this.checkAt(s); this.cancel(); if (this.shot.inside(s)) return this.shot.copy(); if (!this.poly) this.ui.polyBar(false); if (c) this.ui.app.checks.detail(c); else if (tap) pressMenu(this.ui, s, true); }, HOLD); }
   move(e) {
     const p = this.ptr.get(e.pointerId), s = this.pos(e); if (e.pointerType === 'pen') this.lastPen = performance.now();
-    if (!p) { this.hover = e.pointerType === 'touch' ? null : s; if (this.poly) this.poly.cur = this.snapPt(this.poly.p, s, e); if (this.poly || ['eraser', 'stamp'].includes(this.tool)) this.overlay(); else if (this.set.osnap && (POLY[this.tool] || SHAPES.includes(this.tool))) { const pg = this.hover && this.v.pageAt(...s); if (pg) this.osnap(pg, this.v.toPage(pg, ...s)); else this.sn = null; this.overlay(); } else this.cursor(s); return; }
+    if (!p) { this.hover = e.pointerType === 'touch' ? null : s; if (this.poly) this.poly.cur = this.snapPt(this.poly.p, s, e); if (this.slide && !this.poly) this.cursor(s); else if (this.poly || ['eraser', 'stamp'].includes(this.tool)) this.overlay(); else if (this.set.osnap && (POLY[this.tool] || SHAPES.includes(this.tool))) { const pg = this.hover && this.v.pageAt(...s); if (pg) this.osnap(pg, this.v.toPage(pg, ...s)); else this.sn = null; this.overlay(); } else this.cursor(s); return; }
     p.s = s; this.hover = p.touch ? null : s; const g = this.g; if (!g) return;
     if (!g.moved && G.dist(s, p.s0) > (p.touch ? 9 : 4)) { g.moved = true; clearTimeout(this.ht); }
     if (g.k === 'pinch') return this.pinch(); if (g.id !== e.pointerId) return;
@@ -282,7 +285,7 @@ export class Tools {
     if (g?.k === 'box' && g.moved) { v.livePage(g.p, AREA.includes(g.mode) ? [{ d: [['M', ...g.q0], ['L', g.q[0], g.q0[1]], ['L', ...g.q], ['L', g.q0[0], g.q[1]], ['Z']], stroke: g.mode === 'redact' ? '#e02020' : '#2f6fed', width: 1 / v.v.z, fill: g.mode === 'redact' ? '#000000' : '#2f6fed', fop: g.mode === 'redact' ? .5 : .06 }] : S.shape(this.boxAnnot(g), g.p.mmpp).prims); if (/^t-/.test(g.mode)) { const l = this.textIn(g.p, G.bboxOf([g.q0, g.q])); if (l.length) v.livePage(g.p, l.map((x) => ({ d: [...x.q.map((q, i) => [i ? 'L' : 'M', ...q]), ['Z']], fill: '#2f6fed', op: .3 }))); } }
     css();
     if (g?.k === 'marquee' && g.moved) { c.beginPath(); if (g.lasso) g.pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); else { const s = g.pts.at(-1); c.rect(g.s0[0], g.s0[1], s[0] - g.s0[0], s[1] - g.s0[1]); } c.fillStyle = 'rgba(47,111,237,.10)'; c.fill(); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.stroke(); c.setLineDash([]); }
-    if ((this.tool === 'eraser' || g?.k === 'erase') && this.hover) { c.beginPath(); c.arc(...this.hover, this.st('eraser').width / 2, 0, 7); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill(); c.strokeStyle = '#444'; c.lineWidth = 1; c.stroke(); }
+    if (((this.tool === 'eraser' && !this.slide) || g?.k === 'erase') && this.hover) { c.beginPath(); c.arc(...this.hover, this.st('eraser').width / 2, 0, 7); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill(); c.strokeStyle = '#444'; c.lineWidth = 1; c.stroke(); }
     if (this.tool === 'stamp' && this.hover && this.set.stamp && !g) { const p = v.pageAt(...this.hover); if (p) { c.globalAlpha = .5; const a = this.stampAnnot(this.set.stamp, p, v.toPage(p, ...this.hover)); v.livePage(p, S.shape({ ...a, op: .5 }, 0).prims); c.globalAlpha = 1; css(); } }
     if (this.tool === 'refer') this.ui.app.refer.paint(c);
     if (this.sn && v.rectOf(this.sn.p.id)) { const [x, y] = G.apply(v.mat(this.sn.p), this.sn.q); c.strokeStyle = '#0a9a3a'; c.lineWidth = 2; c.beginPath(); if (this.sn.k === 'point') c.rect(x - 6, y - 6, 12, 12); else { c.moveTo(x - 6, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6); } c.stroke(); }
