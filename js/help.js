@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.53', d: '2026-12-30', x: 0, ja: ['メニューの一覧が、上のバーの「メニュー」を隠さないようにしました。もう一度「メニュー」を押すと閉じます'], vi: ['Danh sách Menu không còn che nút “Menu” trên thanh trên. Bấm “Menu” lần nữa để đóng'], f: ['menubelow'] },
   { v: '1.52', d: '2026-12-30', x: 0, ja: ['「共同作業」を使用禁止(確認中)にしました。押しても始まらず、注意書きが出ます'], vi: ['Tạm cấm dùng “Làm việc chung” (đang kiểm tra). Khi bấm chỉ hiện lời nhắc'], f: ['coheld'] },
   { v: '1.51', d: '2026-12-30', ja: ['「重なり・ずれをチェック」を「自動チェック機能」に改名し、勾配ブレースの長さも確かめられるようにしました。図面の( )の寸法と三角形の数字を自動で読み、製品ごとに勾配を入れると、合っているかを一覧で知らせます', '「計算・時計」の「図面の寸法を確認」に「計算式を確認」を追加しました。入れた数字をあてはめた式が出ます', 'メニューから開いた画面に「‹ メニュー」を付けました。押すとメニューの同じ場所へ戻ります'], vi: ['Đổi tên “Kiểm tra chồng chéo, sai lệch” thành “Kiểm tra tự động” và thêm kiểm tra chiều dài giằng có dốc: tự đọc kích thước trong ( ) và số của tam giác, chỉ cần nhập độ dốc cho từng sản phẩm', 'Thêm “Xem công thức” trong “Kiểm tra kích thước”: hiện công thức với các số đã nhập', 'Màn hình mở từ Menu có nút “‹ Menu” để quay lại đúng chỗ cũ'], f: ['bracelist', 'formula', 'menuback'] },
   { v: '1.50', d: '2026-12-30', ja: ['「囲んで選択」で2つ以上選ぶと、すぐ上に「グループにする」が出ます。グループにした物は、どれか1つを押すとまとめて選べて、一緒に動かせます。長押し・右クリックからもできます'], vi: ['Khi khoanh chọn từ 2 mục, nút “Nhóm lại” hiện ngay phía trên. Sau khi nhóm, chạm một mục là chọn và di chuyển cả nhóm. Cũng có trong menu nhấn giữ / chuột phải'], f: ['grouping'] },
