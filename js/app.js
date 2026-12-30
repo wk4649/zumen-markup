@@ -4,6 +4,7 @@ import * as H from './history.js';
 import { Side } from './split.js';
 import { refsDialog } from './refs.js';
 import { pickHome, pickDialog } from './pick.js';
+import { indexer, match, around, norm, touching } from './search.js';
 import { voiceDialog } from './voice.js';
 import { Co, coDialog } from './co.js';
 import { replaceDialog } from './replace.js';
@@ -186,11 +187,11 @@ class App {
   async mergeInto(p) { const r = await this.getPdf(); if (r) this.merge(r[0], p); }
   async merge(file, p) { try { await this.ui.busy('結合しています'); const src = S.uid(), r = await IO.importPdf(new Uint8Array(await file.arrayBuffer()), src); await DB.putFile(src, r.bytes); await this.v.load(src, r.bytes); const d = this.m.doc; d.sources.push(src); Object.assign(d.assets, r.assets); d.foreign += r.foreign; this.insertAfter(p, r.pages); this.ui.busy(''); this.ui.toast(`${r.pages.length}ページを追加しました`); } catch (e) { this.fail(e); } }
   // ---- 検索 ----
-  async find(p, q) {
+  async find(p, q, mode = 'part') { // mode: part 部分 / whole 完全 / head 前方 / tail 後方
     if (!p.src) return { hits: [], chars: 0 }; const k = p.src + '/' + p.idx; let T = this.texts.get(k);
-    if (!T) { const pg = await this.v.docs[p.src].getPage(p.idx + 1), tc = await pg.getTextContent(); let s = ''; const map = []; for (const it of tc.items) { if (it.str == null) continue; const cs = [...it.str]; cs.forEach((c, i) => { for (const n of c.normalize('NFKC').toLowerCase()) { if (/\s/.test(n)) continue; s += n; for (let u = 0; u < n.length; u++) map.push([it, i, cs.length]); } }); } T = { s, map }; this.texts.set(k, T); pg.cleanup?.(); }
-    const n = q.normalize('NFKC').toLowerCase().replace(/\s/g, ''), I = G.inv(pageMatrix(p)), hits = []; if (!n) return { hits, chars: T.s.length };
-    for (let i = T.s.indexOf(n); i >= 0 && hits.length < 500; i = T.s.indexOf(n, i + n.length)) { const [a, ai, al] = T.map[i], [b, bi, bl] = T.map[i + n.length - 1], tr = a.transform, h = Math.hypot(tr[2], tr[3]) || a.height, ux = [tr[0], tr[1]], l = Math.hypot(...ux) || 1, u = [ux[0] / l, ux[1] / l], vv = [tr[2] / h, tr[3] / h], x0 = a.width * ai / al, x1 = a === b ? a.width * (bi + 1) / bl : a.width, at = (x, y) => G.apply(I, [tr[4] + u[0] * x + vv[0] * y, tr[5] + u[1] * x + vv[1] * y]); const e = a === b ? null : [b.transform[4] + b.width * (bi + 1) / bl * u[0], b.transform[5] + b.width * (bi + 1) / bl * u[1]], w = e ? Math.max(x1, (e[0] - tr[4]) * u[0] + (e[1] - tr[5]) * u[1]) : x1; hits.push({ quad: [at(x0, -h * .2), at(w, -h * .2), at(w, h * .95), at(x0, h * .95)], pre: T.s.slice(Math.max(0, i - 8), i), hit: T.s.slice(i, i + n.length), post: T.s.slice(i + n.length, i + n.length + 14) }); }
+    if (!T) { const pg = await this.v.docs[p.src].getPage(p.idx + 1), tc = await pg.getTextContent(), X = indexer(); let last = null; for (const it of tc.items) { if (it.str == null) continue; if (!it.str.trim()) { X.brk(); continue; } if (last && !touching(last, it)) X.brk(); last = it; const cs = [...it.str]; cs.forEach((c, i) => X.add(c, [it, i, cs.length])); } T = X.T; this.texts.set(k, T); pg.cleanup?.(); }
+    const n = norm(q), I = G.inv(pageMatrix(p)), hits = []; if (!n) return { hits, chars: T.s.length };
+    for (const i of match(T, q, mode)) { const [a, ai, al] = T.map[i], [b, bi, bl] = T.map[i + n.length - 1], tr = a.transform, h = Math.hypot(tr[2], tr[3]) || a.height, ux = [tr[0], tr[1]], l = Math.hypot(...ux) || 1, u = [ux[0] / l, ux[1] / l], vv = [tr[2] / h, tr[3] / h], x0 = a.width * ai / al, x1 = a === b ? a.width * (bi + 1) / bl : a.width, at = (x, y) => G.apply(I, [tr[4] + u[0] * x + vv[0] * y, tr[5] + u[1] * x + vv[1] * y]); const e = a === b ? null : [b.transform[4] + b.width * (bi + 1) / bl * u[0], b.transform[5] + b.width * (bi + 1) / bl * u[1]], w = e ? Math.max(x1, (e[0] - tr[4]) * u[0] + (e[1] - tr[5]) * u[1]) : x1; hits.push({ quad: [at(x0, -h * .2), at(w, -h * .2), at(w, h * .95), at(x0, h * .95)], ...around(T, i, n.length) }); }
     return { hits, chars: T.s.length };
   }
   async textAt(p, q) { // 押した所の図面の文字(空白で区切った1語)。なければ ''

@@ -10,6 +10,7 @@ import { tr, raw, use, lang, locale, pick } from './i18n.js';
 import { NEWS, HELP, TOOLH } from './help.js';
 import { REMIND } from './remind.js';
 import { noList } from './nolist.js';
+import { searchPanel } from './search.js';
 import { holdMenu } from './press.js';
 import { fig, sampleFig, mapFig, MAPN } from './figs.js';
 import { SAMPLE_VI } from './checks.js';
@@ -265,11 +266,7 @@ export class UI {
     P.append(body); let n = 0; G2.forEach((g) => { body.append(g.h); for (const { a, p, i } of g.l) { n++; const m = a.type === 'measure'; body.append(el('button', { type: 'button', className: 'row', onclick: () => { if (this.small()) this.closePanel(); this.v.showBox(p, S.shape(a, p.mmpp).box); this.t.use('select'); this.m.select([a.id]); } }, el('i', { className: 'swc', style: `background:${a.color || '#999'}` }), el('span', {}, m ? S.measureText(a, p.mmpp) : a.redact ? '墨消し(未確定)' : (a.memo || a.text || a.url || a.lines?.join(' ')) ? raw(a.memo || a.text || a.url || a.lines.join(' ')) : (a.hl ? '蛍光ペン' : S.LABEL[a.type])), el('small', {}, raw((a.done ? '✓ ' : '') + tr(m ? S.MLABEL[a.kind] : S.LABEL[a.type]) + (byDay ? `・${tr(`${i + 1}ページ`)}${a.t ? ' ' + T(a.t) : ''}` : ''))))); } });
     if (n) body.prepend(btnT('save', 'CSVで出力', () => this.app.csv(), { style: 'display:flex;align-items:center;gap:6px;margin-bottom:8px' })); if (!n) body.append(el('p', { className: 'empty' }, 'まだ書き込みがありません')); if (this.m.doc.foreign) body.append(el('p', { style: 'font-size:12px;color:var(--sub)' }, `ほかに、他ソフトで付けられた注釈が${this.m.doc.foreign}件あります(表示のみ。メニューから編集可能にできます)。`));
   }
-  pSearch(P, body) {
-    const i = el('input', { className: 'field', type: 'search', placeholder: '図面内の文字(例: 2GX1)', value: this.q, 'aria-label': '検索する文字', enterKeyHint: 'search' }), out = el('div', { style: 'margin-top:10px' }); body.append(i, out); P.append(body); i.onkeydown = (e) => e.stopPropagation(); let tm;
-    const go = async () => { this.q = i.value; const tk = (this.stk = S.uid()); this.v.marks = []; this.v.draw(); out.textContent = ''; const q = this.q.trim(); if (!q) return; const head = el('p', { style: 'font-size:13px;margin:0 0 6px' }, '検索中…'); out.append(head); let n = 0, chars = 0; for (let k = 0; k < this.m.pages.length; k++) { const p = this.m.pages[k], r = await this.app.find(p, q); if (tk !== this.stk) return; chars += r.chars; for (const h of r.hits) { n++; const mk = { pid: p.id, q: h.quad }; this.v.marks.push(mk); if (n <= 300) out.append(el('button', { type: 'button', className: 'row', onclick: () => { for (const x of this.v.marks) x.on = x === mk; if (this.small()) this.closePanel(); this.v.showBox(p, G.bboxOf(h.quad)); } }, el('span', {}, raw(h.pre), el('mark', {}, raw(h.hit)), raw(h.post)), el('small', {}, `${k + 1}p`))); } head.textContent = tr(`${n}件(${k + 1}/${this.m.pages.length}ページ)`); this.v.draw(); } head.textContent = tr(n ? `${n}件見つかりました` : chars ? '見つかりませんでした' : 'このPDFには文字情報がないため検索できません(スキャン画像など)'); };
-    i.oninput = () => { clearTimeout(tm); tm = setTimeout(go, 350); }; if (this.q) go(); if (!this.small()) setTimeout(() => i.focus(), 40);
-  }
+  pSearch(P, body) { searchPanel(this, P, body); }
   pLib(P, body) {
     P.append(body); const A = this.app, item = (annots, assets, name, use, del) => { const c = el('canvas'); this.drawItem(c, annots, assets); const w = el('div', { className: 'lib' }, el('button', { type: 'button', className: 'th', title: name, onclick: () => { use(); if (this.small()) this.closePanel(); } }, el('div', {}, c), name)); if (del) w.append(el('button', { type: 'button', className: 'x', 'aria-label': name + ' を登録から削除', onclick: del }, '×')); return w; };
     const st = (s, del) => item([{ ...this.t.stampAnnot(s, { rot: 0, w: 842, h: 842 }, [0, 0]) }], {}, s.lines ? '日付印' : raw(s.text), () => { this.set.stamp = s; A.saveSet(); this.t.use('stamp'); }, del), grid = (l) => el('div', { className: 'grid' }, l);
