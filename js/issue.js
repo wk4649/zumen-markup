@@ -6,8 +6,15 @@ import { blankPage, dispSize } from './model.js';
 import { drawNo } from './drawno.js';
 import { collect, core } from './memolist.js';
 import { tr, raw, locale } from './i18n.js';
-export const KINDS = { ink: '手書き', hl: '蛍光ペン', line: '線・矢印', shape: '図形・雲', text: '文字', note: '付箋・音声', stamp: 'スタンプ・画像', measure: '計測', tmark: '文字マーク', link: 'リンク' };
-export const kindOf = (a) => (a.hl || (a.type === 'tmark' && a.mk === 'hl') ? 'hl' : { polyline: 'line', polygon: 'shape', rect: 'shape', ellipse: 'shape', audio: 'note', image: 'stamp' }[a.type] || a.type);
+export const KINDS = { ink: '手書き', hl: '蛍光ペン', line: '線・矢印', shape: '図形・雲', star: '星印', text: '文字', note: '付箋・音声', stamp: 'スタンプ・画像', measure: '計測', tmark: '文字マーク', link: 'リンク' };
+// 星印: 「星」の図形、ペンで描いた星(一筆の五芒星・星の輪かく)、★☆の文字やスタンプ
+export function isStar(a) {
+  if (/[★☆⭐✩✭✮✯]/.test([a.text, ...(a.lines || [])].join(''))) return true; if (!a.pts || !['polygon', 'ink', 'polyline'].includes(a.type) || a.hl || a.cloud) return false; let v = a.pts.map((q) => [q[0], q[1]]); const b = G.bboxOf(v), w = b[2] - b[0], h = b[3] - b[1], D = Math.hypot(w, h); if (v.length < 5 || !(D > 0) || Math.min(w, h) < D * .3) return false;
+  if (a.type !== 'polygon') { if (G.dist(v[0], v.at(-1)) > D * .25) return false; const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], f = v.reduce((m, q, i) => (G.dist(q, c) > G.dist(v[m], c) ? i : m), 0); v = G.simplify([...v.slice(f), ...v.slice(0, f + 1)], D * .07).slice(0, -1); v = v.filter((q, i) => G.dist(q, v[(i + 1) % v.length]) > D * .1); }
+  const n = v.length, turn = v.reduce((t, q, i) => { const p = v[(i + n - 1) % n], r = v[(i + 1) % n]; let d = Math.atan2(r[1] - q[1], r[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]); d = Math.atan2(Math.sin(d), Math.cos(d)); return t + d; }, 0); if (n === 5) return Math.abs(Math.abs(turn) - 4 * Math.PI) < .3; // 一筆の星は2回りする
+  if (n !== 10) return false; const c = v.reduce((s, q) => [s[0] + q[0] / n, s[1] + q[1] / n], [0, 0]), r = v.map((q) => Math.hypot((q[0] - c[0]) / w, (q[1] - c[1]) / h)), k = r[0] > r[1] ? 0 : 1; return r.every((x, i) => (i % 2 === k ? x > Math.max(r[(i + 1) % n], r[(i + n - 1) % n]) * 1.35 : true));
+}
+export const kindOf = (a) => (isStar(a) ? 'star' : a.hl || (a.type === 'tmark' && a.mk === 'hl') ? 'hl' : { polyline: 'line', polygon: 'shape', rect: 'shape', ellipse: 'shape', audio: 'note', image: 'stamp' }[a.type] || a.type);
 export const colorOf = (a) => (a.type === 'image' || !/^#[0-9a-f]{6}$/i.test(a.color || '') ? 'none' : a.color.toLowerCase());
 export function colorName(c, names) { // 決まった色でなければ、近い色の名前にする
   if (names[c]) return tr(names[c]); const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; if (d < 30) return tr(hi < 80 ? '黒' : hi > 235 ? '白' : '灰');
@@ -15,10 +22,10 @@ export function colorName(c, names) { // 決まった色でなければ、近い
 }
 const target = (a) => a.type !== 'check' && !a.redact && !a.cut, NB = '#d01818';
 export function tally(pages) { const c = new Map(), k = new Map(); for (const p of pages) for (const a of p.annots) if (target(a)) { c.set(colorOf(a), (c.get(colorOf(a)) || 0) + 1); k.set(kindOf(a), (k.get(kindOf(a)) || 0) + 1); } return { colors: [...c].sort((a, b) => b[1] - a[1]), kinds: Object.keys(KINDS).filter((x) => k.has(x)).map((x) => [x, k.get(x)]) }; }
-// o: { colors:Set, kinds:Set, pages:'all'|'hit'|Set(番号), checks:bool } → 条件に合う書き込みだけのページ
+// o: { colors:Set, kinds:Set, pages:'all'|'hit'|'star'(星印のある図面)|Set(番号), checks:bool } → 条件に合う書き込みだけのページ
 export function select(pages, o) {
   return pages.map((p, i) => ({ ...p, no: i, annots: p.annots.filter((a) => (a.type === 'check' ? o.checks : a.redact || a.cut || (o.colors.has(colorOf(a)) && o.kinds.has(kindOf(a))))) }))
-    .filter((p, i) => { const ck = pages[i].annots.some((a) => a.type === 'check'); if (ck && !p.src && !o.checks) return false; return o.pages === 'all' ? true : o.pages === 'hit' ? p.annots.some(target) || (ck && o.checks) : o.pages.has(i); });
+    .filter((p, i) => { const ck = pages[i].annots.some((a) => a.type === 'check'); if (ck && !p.src && !o.checks) return false; return o.pages === 'all' ? true : o.pages === 'star' ? pages[i].annots.some((a) => target(a) && isStar(a)) : o.pages === 'hit' ? p.annots.some(target) || (ck && o.checks) : o.pages.has(i); });
 }
 // 近くにまとまった書き込み(手書きの1画ずつ、雲と文字など)を1か所として数える。並びは表示の上から下、左から右
 const segNear = (a, b, p, r) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = G.clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) < r; };
@@ -79,14 +86,14 @@ export async function issueDialog(app, names, nums) {
   const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, T = tally(all), hasCk = all.some((p) => p.annots.some((a) => a.type === 'check')), full = () => ({ colors: new Set(T.colors.map((x) => x[0])), kinds: new Set(T.kinds.map((x) => x[0])) }), last = app.set.issue;
   const o = { ...full(), pages: 'all', checks: true, list: last?.list ?? true, dim: !!last?.dim, flat: last?.flat ?? true, foreign: true }, base = new Map(); let at = null, tk = 0;
   const cnt = el('b', { role: 'status' }), pv = el('div', { className: 'pv' }), pn = el('span'), range = el('input', { className: 'field', placeholder: '例: 1-3,5', 'aria-label': 'ページ範囲', oninput: () => upd() }), cC = el('div', { className: 'chips' }), cK = el('div', { className: 'chips' }), cP = el('div', { className: 'chips' }), note = el('p', { className: 'hint' });
-  let mode = nums ? 'range' : 'all'; if (nums) range.value = spans(nums); const chosen = () => { o.pages = mode === 'range' ? new Set(ui.parseRange(range.value, all.length)) : mode; return select(all, o); };
+  const stars = all.filter((p) => p.annots.some((a) => target(a) && isStar(a))).length; let mode = nums ? 'range' : 'all'; if (nums) range.value = spans(nums); const chosen = () => { o.pages = mode === 'range' ? new Set(ui.parseRange(range.value, all.length)) : mode; return select(all, o); };
   const chip = (set, k, kids, label) => el('button', { type: 'button', className: set.has(k) ? 'on' : '', 'aria-pressed': set.has(k), 'aria-label': label, onclick: () => { set.has(k) ? set.delete(k) : set.add(k); draw(); } }, ...kids);
   const quick = (key) => [el('button', { type: 'button', className: 'txt', onclick: () => { o[key] = full()[key]; draw(); } }, 'すべて選ぶ'), el('button', { type: 'button', className: 'txt', onclick: () => { o[key] = new Set(); draw(); } }, 'すべて外す')];
   const qC = el('span', {}, ...quick('colors')), qK = el('span', {}, ...quick('kinds'));
   const draw = () => {
     cC.replaceChildren(...T.colors.map(([c, n]) => { const nm = c === 'none' ? tr('色なし(画像)') : colorName(c, names); return chip(o.colors, c, [c === 'none' ? null : el('i', { className: 'swc', style: `background:${c}` }), raw(`${nm} ${n}`)], raw(`${nm} ${n}`)); }));
     cK.replaceChildren(...T.kinds.map(([k, n]) => chip(o.kinds, k, [raw(`${tr(KINDS[k])} ${n}`)], raw(tr(KINDS[k])))));
-    cP.replaceChildren(...[['all', 'すべてのページ'], ['hit', '該当する書き込みのあるページだけ'], ['range', 'ページを指定']].map(([k, l]) => el('button', { type: 'button', className: mode === k ? 'on' : '', onclick: () => { mode = k; draw(); if (k === 'range') range.focus(); } }, l)), el('button', { type: 'button', onclick: async () => { const r = await pickDialog(app, { choose: true }); if (r) { mode = 'range'; range.value = spans(r); draw(); } } }, '言葉で図面を選ぶ…')); range.hidden = mode !== 'range'; upd();
+    cP.replaceChildren(...[['all', 'すべてのページ'], ['hit', '該当する書き込みのあるページだけ'], ['star', tr(`★ 星印のある図面だけ(${stars}枚)`)], ['range', 'ページを指定']].map(([k, l]) => el('button', { type: 'button', className: mode === k ? 'on' : '', disabled: k === 'star' && !stars, onclick: () => { mode = k; upd.free = false; at = null; draw(); if (k === 'range') range.focus(); } }, l)), el('button', { type: 'button', onclick: async () => { const r = await pickDialog(app, { choose: true }); if (r) { mode = 'range'; range.value = spans(r); draw(); } } }, '言葉で図面を選ぶ…')); range.hidden = mode !== 'range'; upd();
   };
   const upd = async () => { // 件数と見本
     const P = chosen(), sum = P.reduce((s, p) => s + p.annots.filter(target).length, 0), tot = T.colors.reduce((s, x) => s + x[1], 0), N = o.list ? number(P) : { pages: P, items: [] }; cnt.textContent = tr(`${tot}件中 ${sum}件を出力`) + ' / ' + tr(`${P.length}ページ分`) + (o.list ? ' / ' + tr(`修正箇所 ${N.items.length}か所`) : '');
