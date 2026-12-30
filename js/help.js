@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.45', d: '2026-12-30', x: 0, ja: ['蛍光ペンやペンの線の途中が、半円の形に白く抜けることがあるのを直しました。前に書いた線も、開き直すと直ります'], vi: ['Sửa lỗi nét bút dạ quang và bút bị trắng hình nửa vòng tròn ở giữa. Nét đã vẽ trước đây cũng được sửa khi mở lại'], f: ['inkgap'] },
   { v: '1.44', d: '2026-12-30', ja: ['定規の色・透明度の場所を分かりやすくしました。定規の真ん中の青いボタン「色・透明度」を押します。初めの3回は、定規を出すと設定も一緒に開きます'], vi: ['Dễ thấy chỗ đổi màu và độ đậm của thước hơn: nhấn nút xanh “Màu, độ đậm” ở giữa thước. Ba lần đầu, bảng cài đặt tự mở khi hiện thước'], f: ['rulerset'] },
   { v: '1.43', d: '2026-12-30', x: 0, ja: ['「図面のピックアップ」で、青いボタンの文字「PDFを選ぶ」が見えなかったのを直しました'], vi: ['Sửa lỗi không thấy chữ “Chọn PDF” trên nút xanh ở “Lọc bản vẽ”'], f: ['pickbtn'] },
   { v: '1.42', d: '2026-12-30', ja: ['定規の両端の青い矢印をドラッグすると、定規が伸び縮みします。長さは目盛りにそろい、動かしている間はmmで出ます', '定規の上の「色・透明度」から、色と透明度をすぐ変えられます'], vi: ['Kéo mũi tên xanh ở hai đầu thước để kéo dài hoặc thu ngắn. Chiều dài khớp theo vạch và hiện bằng mm khi đang kéo', 'Nhấn “Màu, độ đậm” trên thước để đổi ngay màu và độ đậm'], f: ['stretch', 'ruler'] },

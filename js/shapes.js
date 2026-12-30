@@ -64,22 +64,26 @@ function smoothTo(p, o, start) { // 中点を通る滑らかな曲線
 export function smooth(p) { const o = [['M', p[0][0], p[0][1]]]; if (p.length === 1) o.push(['L', p[0][0] + .01, p[0][1]]); else smoothTo(p, o, p[0]); return o; }
 export const pressW = (w, pr) => w * (.35 + 1.3 * Math.pow(pr, .8));
 const NIB = -Math.PI / 4, nibW = (w, a, b, pr) => w * (.18 + .82 * Math.abs(Math.sin(Math.atan2(b[1] - a[1], b[0] - a[0]) - NIB))) * (pr == null ? 1 : .5 + pr);
-function ribbon(pts, w, nib) { // 筆圧つきの線を塗りつぶし輪郭にする
-  const o = [], wd = (q, a, b) => (nib ? nibW(w, a, b, q[2]) : pressW(w, q[2])); let s = 0;
+function ribbon(pts, w, nib, even, flat) { // 線を塗りつぶし輪郭にする(even: 太さが一定 / flat: 両端が平ら)。端末の「太い線を引く機能」は、手の細かい揺れで白く抜けることがあるので使わない
+  // 塗りつぶしは同じ向きの輪郭を重ねる。輪郭が裏返ると打ち消し合って白く抜けるので、裏返る所(太い線の小さな揺れ・急な曲がり)で分けて、丸い端でつなぐ
+  const o = [], wd = (q, a, b) => (even ? w : nib ? nibW(w, a, b, q[2]) : pressW(w, q[2])); let s = 0;
   const seg = (p) => {
-    if (p.length === 1 || G.polyLen(p) < .05) { const e = nib ? w * .3 : pressW(w, p[0][2]) / 2; o.push(...ellipse(p[0][0], p[0][1], e, e)); return; }
+    if (p.length === 1 || G.polyLen(p) < .05) { const e = even ? w / 2 : nib ? w * .3 : pressW(w, p[0][2]) / 2; o.push(...ellipse(p[0][0], p[0][1], e, -e)); return; } // -e: 線の輪郭と同じ向き
     const L = [], R = [];
     p.forEach((q, i) => {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = G.dist(a, b) || 1, h = wd(q, a, b) / 2;
-      const nx = -(b[1] - a[1]) / l * h, ny = (b[0] - a[0]) / l * h; L.push([q[0] + nx, q[1] + ny]); R.unshift([q[0] - nx, q[1] - ny]);
+      const nx = -(b[1] - a[1]) / l * h, ny = (b[0] - a[0]) / l * h; L.push([q[0] + nx, q[1] + ny]); R.push([q[0] - nx, q[1] - ny]);
     });
+    if (p.length > 2) { const cut = []; for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dy = p[i][1] - p[i - 1][1], e = .15 * (dx * dx + dy * dy); if ([L, R].some((s) => (s[i][0] - s[i - 1][0]) * dx + (s[i][1] - s[i - 1][1]) * dy < e)) cut.push(i - 1, i); } if (cut.length) { let k = 0; for (const c of [...cut, p.length - 1]) if (c > k) { seg(p.slice(k, c + 1)); k = c; } return; } }
+    R.reverse();
     const cap = (from, to, c) => { // 端の半円(from→to)
       const ux = (from[1] - to[1]) / 2, uy = -(from[0] - to[0]) / 2, t = [c[0] + ux, c[1] + uy], k = K;
       const f = [(from[0] - to[0]) / 2, (from[1] - to[1]) / 2];
       o.push(['C', from[0] + ux * k, from[1] + uy * k, t[0] + f[0] * k, t[1] + f[1] * k, t[0], t[1]], ['C', t[0] - f[0] * k, t[1] - f[1] * k, to[0] + ux * k, to[1] + uy * k, to[0], to[1]]);
     };
-    o.push(['M', L[0][0], L[0][1]]); smoothTo(L, o, L[0]); cap(L[L.length - 1], R[0], p[p.length - 1]); smoothTo(R, o, R[0]); cap(R[R.length - 1], L[0], p[0]); o.push(['Z']);
+    o.push(['M', L[0][0], L[0][1]]); smoothTo(L, o, L[0]); if (flat && p.at(-1) === pts.at(-1)) o.push(['L', ...R[0]]); else cap(L[L.length - 1], R[0], p[p.length - 1]); smoothTo(R, o, R[0]); if (!(flat && p[0] === pts[0])) cap(R[R.length - 1], L[0], p[0]); o.push(['Z']);
   };
+  { const n = even ? Math.min(1.5, Math.max(.1, w * .08)) : .02, l = [pts[0]]; for (const q of pts) if (G.dist(q, l.at(-1)) > n) l.push(q); const z = pts.at(-1); if (l.at(-1) !== z && l.length > 1) l[l.length - 1] = z; pts = l; }
   for (let i = 1; i < pts.length - 1; i++) { // 急な折れ点で分割(輪郭の裏返り防止)
     const a = pts[i - 1], b = pts[i], c = pts[i + 1];
     if ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < .3 * G.dist(a, b) * G.dist(b, c)) { seg(pts.slice(s, i + 1)); s = i; }
@@ -185,8 +189,9 @@ function build(a, mmpp) {
   const P = [], op = a.op ?? 1, area = (d) => { if (a.redact) { P.push({ d, fill: '#000000', stroke: '#e02020', width: .8, op: 1 }); return; } P.push({ d, ...st, fill, fop: a.fop ?? .3 }); if (a.hatch in HATCH) { const c = []; for (const s of d) for (let i = 1; i < s.length; i += 2) c.push([s[i], s[i + 1]]); P.push({ d: hatch(a.hatch, G.bboxOf(c), a.hg || 8), stroke: a.color, width: Math.max(.3, Math.min(a.width * .6, 1.5)), op, clip: d }); } }, st = { stroke: a.color, width: a.width, op, dash: dashOf(a), cap: 1 }, fill = a.fill || null;
   switch (a.type) {
     case 'ink':
-      if (a.hl) P.push({ d: a.pts.length === 2 ? poly(a.pts) : smooth(a.pts), stroke: a.color, width: a.width, op, mul: true, cap: 0 });
+      if (a.hl) P.push({ ...(a.pts.length === 2 ? { d: poly(a.pts), stroke: a.color, width: a.width, cap: 0 } : { d: ribbon(a.pts, a.width, false, true, true), fill: a.color }), op, mul: true });
       else if (a.press || a.nib) P.push({ d: ribbon(a.pts, a.width, a.nib), fill: a.color, op });
+      else if (a.width >= 2 && !st.dash?.length && a.pts.length > 2) P.push({ d: ribbon(a.pts, a.width, false, true), fill: a.color, op });
       else P.push({ d: smooth(a.pts), ...st });
       break;
     case 'line': case 'polyline': {
