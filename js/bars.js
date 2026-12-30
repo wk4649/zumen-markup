@@ -2,6 +2,7 @@
 import { raw, tr } from './i18n.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
+import { legend, meanZ } from './prefs.js';
 const $ = (s) => document.querySelector(s);
 export const phone = () => innerWidth <= 640;
 export const UIDEF = { d: { rail: 'left', rf: [.02, .1], rv: true, bar: null, wrap: false }, m: { rail: 'bottom', rf: [.02, .1], rv: true, bar: null, wrap: false } };
@@ -22,6 +23,14 @@ export class Bars {
     const s = $('#stage').getBoundingClientRect(), c = this.cfg, put = (el, f) => { if (!f) { el.style.left = el.style.top = el.style.maxWidth = ''; el.classList.remove('free'); return; } el.classList.add('free'); el.style.maxWidth = s.width - 12 + 'px'; const w = el.offsetWidth, h = el.offsetHeight; el.style.left = s.left + 6 + f[0] * Math.max(0, s.width - w - 12) + 'px'; el.style.top = s.top + 6 + f[1] * Math.max(0, s.height - h - 12) + 'px'; };
     if (this.drag) return; const B = $('#bar'); put($('#rail'), c.rail === 'float' ? c.rf : null); put(B, c.bar); const g = $('#seg'), b = !c.bar && B.childElementCount ? Math.max(12, s.bottom - B.getBoundingClientRect().top + 8) : 12;
     const flt = (e, f, bottom) => { e.classList.toggle('moved', !!f); const x = e.style; if (f) { x.left = 6 + f[0] * Math.max(0, s.width - e.offsetWidth - 12) + 'px'; x.top = 6 + f[1] * Math.max(0, s.height - e.offsetHeight - 12) + 'px'; x.bottom = 'auto'; } else { x.left = x.top = ''; x.bottom = bottom + 'px'; } }; flt(g, c.seg, b); const mn = $('#mean'); flt(mn, c.mean, 0); if (!c.mean) mn.style.bottom = 'auto'; flt($('#hist'), c.hist, b + (g.hidden || c.seg ? 0 : g.offsetHeight + 8));
+  }
+  sizer(e) { // 小窓の右下の角: 引っ張ると大きさが変わる(左上は動かない)
+    const b = document.createElement('i'); b.className = 'rz'; b.title = tr('引っ張って大きさを変える'); e.append(b); b.onpointerdown = (v) => {
+      v.preventDefault(); v.stopPropagation(); if (v.button) return; const M = this.ui.set.means, r = e.getBoundingClientRect(), s = $('#stage').getBoundingClientRect(), z0 = meanZ(this.ui.set), d0 = Math.max(20, Math.hypot(v.clientX - r.left, v.clientY - r.top)), x = r.left - s.left, y = r.top - s.top; this.drag = true; e.classList.add('moved', 'drag');
+      const fix = () => { e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(x, s.width - e.offsetWidth - 6)) + 'px'; e.style.top = Math.max(6, Math.min(y, s.height - e.offsetHeight - 6)) + 'px'; }; fix();
+      const mv = (q) => { if (q.pointerId !== v.pointerId) return; M.z = Math.round(G.clamp(z0 * Math.hypot(q.clientX - r.left, q.clientY - r.top) / d0, .7, 3) * 100) / 100; e.style.setProperty('--mz', M.z); fix(); }, up = (q) => { if (q.pointerId !== v.pointerId) return; for (const [t, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) removeEventListener(t, f); this.drag = false; e.classList.remove('drag'); const R = e.getBoundingClientRect(); this.cfg.mean = [G.clamp((R.left - s.left - 6) / Math.max(1, s.width - R.width - 12), 0, 1), G.clamp((R.top - s.top - 6) / Math.max(1, s.height - R.height - 12), 0, 1)]; this.ui.app.saveSet(); legend(this.ui); this.place(); };
+      for (const [t, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) addEventListener(t, f);
+    };
   }
   float(k) { // 「移動/書く」「戻る/進む」: どこをつかんでもドラッグで動かせる。動かさなければ普通のタップ
     const e = $('#' + k); let d = null; const mv = (v) => { if (!d || v.pointerId !== d.id) return; if (!d.on) { if (Math.hypot(v.clientX - d.x, v.clientY - d.y) < 8) return; d.on = this.drag = true; e.classList.add('drag', 'moved'); } if (k === 'hist') $('#top').classList.toggle('drop', this.cfg.hf && !this.touch() && v.clientY < $('#top').getBoundingClientRect().bottom); const s = $('#stage').getBoundingClientRect(); e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(s.width - e.offsetWidth - 6, v.clientX - d.dx - s.left)) + 'px'; e.style.top = Math.max(6, Math.min(s.height - e.offsetHeight - 6, v.clientY - d.dy - s.top)) + 'px'; };
