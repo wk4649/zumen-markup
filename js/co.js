@@ -34,6 +34,7 @@ export function readPerson(j, sid) { // ほかの人のファイルを確かめ�
 }
 export class Co {
   constructor(app) {
+    this.hold = true; // 使用禁止・確認中。確認がすんだら false にする(ホームの index.html の札と、使い方の案内も外す)
     this.app = app; this.E = $('#co'); this.stop(); this.names = true; app.v.extra = (c, p, vb) => this.paint(c, p, vb); app.v.more = (id) => this.assets[id];
     app.m.addEventListener('change', () => { if (this.on) { this.dirty = true; clearTimeout(this.wt); this.wt = setTimeout(() => this.sync(), WAIT); this.chip(); } });
     document.addEventListener('visibilitychange', () => { if (this.on) this.sync(); });
@@ -61,6 +62,7 @@ export class Co {
     if (A.m.doc) await A.leave(); const doc = { id: S.uid(), name: s.name, sources: ids, pages: s.pages.map((p) => ({ ...p, src: p.src == null ? null : ids[p.src], annots: mine?.pages.get(p.id) || [] })), assets, foreign: 0, handle: null, updated: Date.now(), exported: Date.now(), clean: true, co: { sid: s.sid, dir, folder: dir.name } }; await A.show(doc, by); await A.flush(true);
   }
   async open(ask) { // 図面を開いたときに続ける。ask: 押した直後(許可を聞ける)
+    if (this.hold) return;
     const c = this.app.m.doc?.co; this.stop(); if (!c?.dir) return; const g = this.gen, q = { mode: 'readwrite' }; let p = 'granted'; try { p = (await c.dir.queryPermission?.(q)) ?? 'granted'; if (p !== 'granted' && ask) p = await c.dir.requestPermission(q); } catch (e) { console.warn(e); p = 'prompt'; } if (g !== this.gen) return;
     if (p !== 'granted') { this.state = 'perm'; return this.chip(); } await this.me(); const ok = await this.lock(c.sid); if (g !== this.gen) { if (ok) this.free?.(); return; } if (!ok) { this.state = 'dup'; return this.chip(); }
     this.on = true; this.dirty = true; this.state = 'wait'; this.chip(); await this.sync();
@@ -97,6 +99,7 @@ export class Co {
   merged() { const by = this.app.set.author || this.name; return { ...this.app.m.doc, assets: { ...this.assets, ...this.app.m.doc.assets }, pages: this.app.m.pages.map((p) => ({ ...p, annots: [...p.annots.map((a) => ({ ...a, author: by })), ...[...this.people.values()].flatMap((w) => (w.pages.get(p.id) || []).map(({ redact, ...a }) => ({ ...a, author: w.name })))] })) }; }
 }
 export async function coDialog(app) {
+  if (app.co.hold) { const { el } = app.ui.kit; return app.ui.dialog('共同作業は使用禁止です(確認中)', [el('p', { className: 'heldbox', role: 'note' }, '安全に使えるかを確認しているため、今は使わないでください。確認が終わったら、更新履歴でお知らせします。'), ...(app.m.doc?.co ? [el('p', {}, 'この図面の共有フォルダとのやり取りは止めてあります。自分の書き込みはこの図面に残っていて、保存や印刷はいつもどおりできます。')] : [])], [['閉じる', null, 'primary']]); }
   const ui = app.ui, C = app.co, { el, btnT } = ui.kit, d = app.m.doc, fin = (x) => (e) => { act = x; e.currentTarget.closest('dialog').querySelector('.bt button').click(); }; let act = null;
   const notes = (open) => el('details', { className: 'cn', open }, el('summary', {}, '共同作業の注意点'), el('ul', {}, ...NOTES.map(([h, t]) => el('li', {}, el('b', {}, h), el('span', {}, t)))));
   if (d?.co && !C.on && can()) { await C.open(true); if (!C.on) return ui.toast(C.state === 'dup' ? 'この図面は、ほかの画面で共同作業中です' : 'フォルダを使う許可が必要です。もう一度押して「許可」を選んでください'); }

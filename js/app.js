@@ -143,7 +143,7 @@ class App {
   collab() { return coDialog(this); }
   refs() { return refsDialog(this); }
   history() { return H.historyDialog(this); }
-  async replace() { if (this.m.doc.co) return this.ui.dialog('共同作業中は差し替えられません', '図面が新しい版になったら、全員分を1つのPDFにしてから共同作業をやめ、新しい版で始めてください。', [['閉じる', null, 'primary']]); const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
+  async replace() { if (this.m.doc.co && !this.co.hold) return this.ui.dialog('共同作業中は差し替えられません', '図面が新しい版になったら、全員分を1つのPDFにしてから共同作業をやめ、新しい版で始めてください。', [['閉じる', null, 'primary']]); const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
   inspect() { return inspectDialog(this); }
   pickup() { return pickDialog(this); }
   async issue(nums) { const o = await issueDialog(this, COLOR_NAMES, nums); if (o) await this.shareDialog({ issue: o }); }

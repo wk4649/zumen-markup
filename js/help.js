@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.52', d: '2026-12-30', x: 0, ja: ['「共同作業」を使用禁止(確認中)にしました。押しても始まらず、注意書きが出ます'], vi: ['Tạm cấm dùng “Làm việc chung” (đang kiểm tra). Khi bấm chỉ hiện lời nhắc'], f: ['coheld'] },
   { v: '1.51', d: '2026-12-30', ja: ['「重なり・ずれをチェック」を「自動チェック機能」に改名し、勾配ブレースの長さも確かめられるようにしました。図面の( )の寸法と三角形の数字を自動で読み、製品ごとに勾配を入れると、合っているかを一覧で知らせます', '「計算・時計」の「図面の寸法を確認」に「計算式を確認」を追加しました。入れた数字をあてはめた式が出ます', 'メニューから開いた画面に「‹ メニュー」を付けました。押すとメニューの同じ場所へ戻ります'], vi: ['Đổi tên “Kiểm tra chồng chéo, sai lệch” thành “Kiểm tra tự động” và thêm kiểm tra chiều dài giằng có dốc: tự đọc kích thước trong ( ) và số của tam giác, chỉ cần nhập độ dốc cho từng sản phẩm', 'Thêm “Xem công thức” trong “Kiểm tra kích thước”: hiện công thức với các số đã nhập', 'Màn hình mở từ Menu có nút “‹ Menu” để quay lại đúng chỗ cũ'], f: ['bracelist', 'formula', 'menuback'] },
   { v: '1.50', d: '2026-12-30', ja: ['「囲んで選択」で2つ以上選ぶと、すぐ上に「グループにする」が出ます。グループにした物は、どれか1つを押すとまとめて選べて、一緒に動かせます。長押し・右クリックからもできます'], vi: ['Khi khoanh chọn từ 2 mục, nút “Nhóm lại” hiện ngay phía trên. Sau khi nhóm, chạm một mục là chọn và di chuyển cả nhóm. Cũng có trong menu nhấn giữ / chuột phải'], f: ['grouping'] },
   { v: '1.49', d: '2026-12-30', ja: ['「計算・時計」の「長さ」に「図面の寸法を確認」を追加しました。ブレースの( )の寸法を入れると、合っているかを✓と✗で知らせます。勾配は覚えるので、次からは入れ直さなくて済みます'], vi: ['Thêm “Kiểm tra kích thước” vào mục “Chiều dài”: nhập kích thước trong ( ) của giằng, ứng dụng báo ✓ hoặc ✗. Độ dốc được nhớ nên lần sau không cần nhập lại'], f: ['bracechk'] },
@@ -117,6 +118,7 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['しおりから再開', 'しおりを付けた図面は、ホームに「しおりから再開」が出ます。しおりが2つ以上あるときは選べます', 'Tiếp tục từ dấu trang', 'Bản vẽ có dấu trang sẽ hiện nút “Tiếp tục từ dấu trang” ở màn hình chính. Nếu có nhiều dấu trang thì được chọn', 'resume', '1.24'],
   ] },
   { t: ['共同作業', 'Làm việc chung'], l: [
+    ['今は使用禁止です(確認中)', '安全に使えるかを確認しているため、今は使えません。下の説明は、確認が終わってからの使い方です', 'Hiện đang cấm dùng (đang kiểm tra)', 'Đang kiểm tra xem có dùng an toàn được không nên hiện chưa dùng được. Phần dưới là cách dùng sau khi kiểm tra xong', 'coheld', '1.52'],
     ['始める', '図面を開いて「メニュー」→「共同作業」。自分の名前を入れて「この図面で始める」を押し、Boxなどの共有フォルダを選びます。ブラウザが聞いてきたら「許可」を押します', 'Bắt đầu', 'Mở bản vẽ, “Menu” → “Làm việc chung”. Nhập tên, bấm “Bắt đầu với bản vẽ này” và chọn thư mục chung như Box. Khi trình duyệt hỏi, bấm “Cho phép”', 'co', '1.25'],
     ['参加する', 'ホームか「メニュー」の「共同作業」→「参加する」で、始めた人と同じフォルダを選びます。図面は自動で開きます', 'Tham gia', 'Ở màn hình chính hoặc “Menu” → “Làm việc chung” → “Tham gia”, chọn cùng thư mục với người bắt đầu. Bản vẽ tự mở', 'cojoin', '1.25'],
     ['全員分を1つのPDFにする', '画面の上の「共同作業」を押すと、人ごとに表示を消したり、全員分を1つのPDFにしたりできます', 'Gộp thành một PDF', 'Bấm “Làm việc chung” ở phía trên để ẩn hiện từng người hoặc gộp của mọi người thành một PDF', 'comerge', '1.25'],
