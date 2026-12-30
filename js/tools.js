@@ -1,4 +1,5 @@
 // 入力(ペン・指・マウス)とツールの動作
+import { wordOf } from './prefs.js';
 import { stampKey } from './stamplook.js';
 import { pressMenu } from './press.js';
 import { Shot } from './shot.js';
@@ -199,7 +200,7 @@ export class Tools {
     return { ...b, type: g.mode === 'ellipse' ? 'ellipse' : 'rect', x, y, w, h, ...(g.mode === 'cloud' ? { cloud: true } : {}) };
   }
   up0(p) { return -p.rot * Math.PI / 180; } // 回転ページでも正立させる角度
-  place(mode, p, q) { if (mode === 'word') { const s = this.st('word'), w = tr(this.set.word || ''); if (!w) return this.ui.toast('言葉を選んでください'); this.putWord(p, q, w); return; }
+  place(mode, p, q) { if (mode === 'word') { const s = this.st('word'), w = wordOf(this.set, this.set.word); if (!w) return this.ui.toast('言葉を選んでください'); this.putWord(p, q, w); return; }
     if (mode === 'ck') { const st = this.st('ck'), z = st.size; this.m.add(p.id, { id: S.uid(), type: 'polyline', color: st.color, op: st.op, width: Math.max(1, z * .14), pts: [[-.45, -.05], [-.1, .4], [.6, -.6]].map(([a, b]) => { const r = -p.rot * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); return [q[0] + z * (a * c - b * n), q[1] + z * (a * n + b * c)]; }) }); return; }
     if (mode === 'note') { const s = this.st('note'), a = { id: S.uid(), type: 'note', x: q[0] - 10, y: q[1] - 10, color: s.color, width: 1, text: '', t: Date.now() }; this.m.add(p.id, a); const c = G.apply(this.v.mat(p), q); this.ui.editNote(a, p, c, true); }
     else if (mode === 'audio') this.ui.recordAudio(p, q, this.st('audio').color);

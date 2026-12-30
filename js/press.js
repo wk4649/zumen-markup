@@ -5,7 +5,7 @@ import { raw, tr } from './i18n.js';
 import { colorOf, groups } from './issue.js';
 import { collect } from './memolist.js';
 import { isGroup } from './groupbar.js';
-import { wordsDialog } from './prefs.js';
+import { wordsDialog, wordOf, meanOf } from './prefs.js';
 const $ = (s) => document.querySelector(s);
 export function turn(t, deg) { // 選択中の書き込みを、見た目の中心で回す(右回りが正)
   const f = t.frame(); if (!f || !f.l.some(({ a }) => !S.isPin(a))) return; const m = G.rotAbout([f.cx, f.cy], deg * Math.PI / 180); t.m.mapAnnots(new Set(f.l.map(({ a }) => a.id)), (a) => S.moveBy(a, m));
@@ -16,7 +16,7 @@ export function finish(ui, on) { // 選んだ書き込みを「済」にする�
 }
 function colorRow(ui, l) { // 登録した色の意味と、ほかの色。押すとすぐ変わる
   const { el } = ui.kit, cur = colorOf(l[0].a), ms = ui.set.means.l.filter((x) => x.t), low = (c) => c.toLowerCase(), set = (c) => () => { ui.closePopups(); ui.m.mapAnnots(new Set(l.map(({ a }) => a.id)), (a) => ({ ...a, color: c })); }, sw = (c) => el('i', { className: 'swc', style: `background:${c}` });
-  return el('div', { className: 'pc', role: 'group', 'aria-label': '色を変える' }, ...ms.map((x) => el('button', { type: 'button', className: 'm' + (low(x.c) === cur ? ' on' : ''), 'aria-pressed': String(low(x.c) === cur), onclick: set(x.c) }, sw(x.c), el('span', {}, raw(tr(x.t))))), ...ui.COLORS.filter(([c]) => c !== '#ffffff' && !ms.some((x) => low(x.c) === c)).map(([c, n]) => el('button', { type: 'button', className: 'c' + (c === cur ? ' on' : ''), title: n, 'aria-label': n, 'aria-pressed': String(c === cur), onclick: set(c) }, sw(c))));
+  return el('div', { className: 'pc', role: 'group', 'aria-label': '色を変える' }, ...ms.map((x) => el('button', { type: 'button', className: 'm' + (low(x.c) === cur ? ' on' : ''), 'aria-pressed': String(low(x.c) === cur), onclick: set(x.c) }, sw(x.c), el('span', {}, raw(meanOf(ui.set, x.t))))), ...ui.COLORS.filter(([c]) => c !== '#ffffff' && !ms.some((x) => low(x.c) === c)).map(([c, n]) => el('button', { type: 'button', className: 'c' + (c === cur ? ' on' : ''), title: n, 'aria-label': n, 'aria-pressed': String(c === cur), onclick: set(c) }, sw(c))));
 }
 export function pressMenu(ui, s, touch) {
   const T = ui.t, M = ui.m, A = ui.app; const f0 = T.frame(), h = f0 && G.inPoly(s, T.handles(f0).box) ? null : T.hitAt(s, touch ? 16 : 8), on = h ? h.a.type !== 'check' : f0 && G.inPoly(s, T.handles(f0).box);
@@ -33,7 +33,7 @@ export function pressMenu(ui, s, touch) {
       ...(edit ? [b('edit', '内容を直す', edit)] : []), b('copy', '複製', () => T.duplicate()), b('clip', 'コピー', () => { T.copy(); ui.toast('コピーしました。何もない所を長押しすると貼り付けできます'); }), ...(T.clip.length ? [b('paste', 'ここに貼り付け', () => { const g = T.v.pageAt(...s) || p; T.paste(g, T.v.toPage(g, ...s)); })] : []), ...(one && a.type !== 'note' ? [b('note', 'メモ', () => ui.editMemo([a]))] : []), ...(one ? [] : [((g) => b(g ? 'ungroup' : 'group', g ? 'グループを解除' : 'グループにする', () => T.group(!g), { className: 'w' }))(isGroup(l.map((x) => x.a)))]), b('front', '最前面へ', () => M.order(true)), b('back', '最背面へ', () => M.order(false)), hr(), mark(p), b('trash', '削除', () => M.remove(new Set(M.sel)), { className: 'danger' })];
   } else {
     const p = T.v.pageAt(...s) || M.pages[T.v.current()], q = T.v.toPage(p, ...s), all = M.pages.length > 1;
-    const words = (f, ...pre) => () => show([...pre, ...ui.set.words.map((w) => b('word', raw(tr(w)), () => f(tr(w)))), hr(), b('edit', '言葉を編集', () => wordsDialog(ui))]); let find = null;
+    const words = (f, ...pre) => () => show([...pre, ...ui.set.words.map((w) => b('word', raw(wordOf(ui.set, w)), () => f(wordOf(ui.set, w)))), hr(), b('edit', '言葉を編集', () => wordsDialog(ui))]); let find = null;
     if (p.src) { find = btnT('search', '文字を読み取り中…', () => {}, { className: 'w', disabled: true }); A.textAt(p, q).catch(() => '').then((t) => { if (!find.isConnected) return; if (!t) { find.lastChild.textContent = tr('ここに図面の文字はありません'); return; } find.lastChild.textContent = tr(`「${t}」を全ページからさがす`); find.title = find.lastChild.textContent; find.setAttribute('aria-label', find.title); find.disabled = false; find.onclick = go(() => { ui.q = t; ui.openPanel('search'); }); }); }
     let other = null; if (M.doc.foreign) { other = b('edit', 'ほかのアプリの書き込みを直せるようにする', () => A.convert(true), { className: 'w', hidden: true }); A.foreignAt(p, q).then((y) => { other.hidden = !y; }).catch(() => {}); }
     L = [...(T.clip.length ? [b('paste', 'ここに貼り付け', () => T.paste(p, q), { className: 'w on' }), hr()] : []), ...(find ? [find] : []), ...(other ? [other] : []), btnT('word', '言葉をここに置く', words((w) => T.putWord(p, q, w))), btnT('cloud', '雲マークと指摘文', words((w) => T.putCloud(p, q, w), b('edit', '自分で入力する', () => T.putCloud(p, q), { className: 'w' }))), hr(), b('rotr', 'ページを右に回す', () => A.rotatePages([p])), b('rotl', 'ページを左に回す', () => A.rotatePages([p], 270)), ...(all ? [b('rotr', '全ページを右に回す', () => A.rotatePages(M.pages)), b('rotl', '全ページを左に回す', () => A.rotatePages(M.pages, 270))] : []), hr(), mark(p), b('books', '工事の資料', () => A.refs()), b('rect', '全体を表示', () => ui.v.fit()), b('split', A.side.mode ? '2画面をやめる' : '2画面で見る', () => A.side.toggle()), b('undo', '元に戻す', () => A.undo())];

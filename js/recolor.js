@@ -1,4 +1,5 @@
 // 色をまとめて変える: 書いた日時(a.t)の期間と今の色で選ぶ。ほかの日の書き込みには触らない
+import { meanOf } from './prefs.js';
 import { raw, tr, locale } from './i18n.js';
 import { colorOf, colorName } from './issue.js';
 import { dayOf } from './history.js';
@@ -17,7 +18,7 @@ export async function recolorDialog(ui, day) { // day: { t } 最初に選んで�
   const chip = (on, f, ...c) => el('button', { type: 'button', className: on ? 'on' : '', 'aria-pressed': String(!!on), onclick: () => { f(); draw(); } }, ...c), sw = (c) => el('i', { className: 'swc', style: `background:${c}` }), loc = (t) => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   const cd = el('div', { className: 'chips' }), cc = el('div', { className: 'chips' }), cp = el('div', { className: 'chips' }), cn = el('div', { className: 'chips' }), sum = el('p', { className: 'rs', role: 'status' });
   const time = (k, l) => { const i = el('input', { type: 'datetime-local', className: 'field', 'aria-label': l, onchange: () => { const v = i.value ? new Date(i.value).getTime() : NaN; o.none = false; o[k] = Number.isFinite(v) ? v + (k === 'to' ? 59999 : 0) : null; draw(); } }); return i; }, fI = time('from', 'いつから'), tI = time('to', 'いつまで');
-  const custom = el('input', { type: 'color', value: '#e02020', 'aria-label': 'ほかの色', title: 'ほかの色', oninput: () => { nc = custom.value; draw(); } }), ms = ui.set.means.l.filter((x) => x.t), pal = [...ms.map((x) => [low(x.c), raw(tr(x.t).split('\n')[0])]), ...ui.COLORS.filter(([c]) => c !== '#ffffff' && !ms.some((x) => low(x.c) === c))], cur = m.pages[ui.v.current()];
+  const custom = el('input', { type: 'color', value: '#e02020', 'aria-label': 'ほかの色', title: 'ほかの色', oninput: () => { nc = custom.value; draw(); } }), ms = ui.set.means.l.filter((x) => x.t), pal = [...ms.map((x) => [low(x.c), raw(meanOf(ui.set, x.t).split('\n')[0])]), ...ui.COLORS.filter(([c]) => c !== '#ffffff' && !ms.some((x) => low(x.c) === c))], cur = m.pages[ui.v.current()];
   const hit = () => pick(m.pages, o), left = () => hit().filter(({ a }) => colorOf(a) !== nc);
   const draw = () => {
     cd.replaceChildren(chip(!o.none && o.from == null && o.to == null, () => useDay(null), 'すべての日'), ...D.map((x) => chip(isDay(x), () => useDay(x), raw(`${dayName(x.t)}  ${x.l.length}`))));

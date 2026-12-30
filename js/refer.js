@@ -54,7 +54,7 @@ export class Refer {
     if (sc && k !== 'text') L.push(['縮尺', '1/' + f(sc.s, 1) + tr(sc.set ? '(設定した縮尺)' : '(図の寸法から自動)')]); if (sc && std && k !== 'text') L.push(['A1の図面なら', '1/' + std]); return { title, L, sc };
   }
   show() {
-    const N = this.now, { ui, set } = this.app, { el } = ui.kit, box = $('#refbox'), { title, L, sc } = this.rows(), B = [], e = N.e, b = (t, fn, cls = '') => B.push(el('button', { type: 'button', className: cls, onclick: fn }, t)), use = (t, o) => () => { Object.assign(set.styles[t], o); this.app.saveSet(); this.app.pick(t); ui.toast(t === 'text' ? '同じ設定で文字を書けます' : '同じ太さと色で線を引けます'); };
+    const N = this.now, { ui, set } = this.app, { el } = ui.kit, box = $('#refbox'), { title, L, sc } = this.rows(), B = [], e = N.e, b = (t, fn, cls = '') => B.push(el('button', { type: 'button', className: cls, onclick: fn }, t)), use = (t, o) => () => { ui.toBase(t); Object.assign(set.styles[t], o); this.app.saveSet(); this.app.pick(t); ui.toast(t === 'text' ? '同じ設定で文字を書けます' : '同じ太さと色で線を引けます'); };
     if (N.k === 'text') { const c = hex(e.t.fc) || '#111111'; b('この大きさで書く', use('text', { size: Math.round(e.t.h * 10) / 10 })); b('大きさと色で書く', use('text', { size: Math.round(e.t.h * 10) / 10, color: c })); b('文字をコピー', async () => { try { await navigator.clipboard.writeText(e.t.s); ui.toast('コピーしました'); } catch { ui.toast('コピーできませんでした'); } }); }
     if (N.k === 'line' || N.k === 'round') { b('もう1つ選んで間隔を測る', () => { this.first = { p: N.p, e }; this.show(); }, this.first ? 'on' : ''); b('この線の設定で書く', use('line', { width: Math.max(.3, Math.round(e.w * 10) / 10), color: hex(e.c || e.pc) || '#111111' })); }
     if (sc && !sc.set && N.k !== 'text') b('この縮尺を計測に使う', () => { this.app.setScale(N.p, sc.s * PT, false); this.show(); });

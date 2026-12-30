@@ -3,6 +3,7 @@ import { raw, tr } from './i18n.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
 import { legend, meanZ } from './prefs.js';
+import { kindOf, dupTool } from './toolmenu.js';
 const $ = (s) => document.querySelector(s);
 export const phone = () => innerWidth <= 640;
 export const UIDEF = { d: { rail: 'left', rf: [.02, .1], rv: true, bar: null, wrap: false }, m: { rail: 'bottom', rf: [.02, .1], rv: true, bar: null, wrap: false } };
@@ -13,7 +14,7 @@ export class Bars {
   get cfg() { return this.ui.set.ui[phone() ? 'm' : 'd']; }
   init() {
     this.grips(); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); this.float('mean'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
-    $('#rail').addEventListener('contextmenu', (e) => { if (e.target.closest('.fav')) return; e.preventDefault(); this.customize(); });
+    $('#rail').addEventListener('contextmenu', (e) => { e.preventDefault(); const b = e.target.closest('[data-id]'); if (b && !this.moved) this.ui.toolMenu(b, b.dataset.id); else this.customize(); });
   }
   grips() { this.gripR?.remove(); this.gripB?.remove(); this.gripR = this.grip('ツールバーを移動', 'rail'); this.gripB = this.grip('設定バーを移動', 'bar'); }
   apply() { // 設定 → 画面配置
@@ -80,7 +81,7 @@ export class Bars {
     const edit = () => { // 選んだツールの設定
       if (!cur) { box.replaceChildren(el('p', {}, 'ツールを選ぶと、ここで色や太さなどを設定できます')); return; } const { id, on } = cur, I = U.item(id), P = S.presets.find((p) => 'fav:' + p.id === id), body = el('div', { className: 'bx' }), kids = [];
       const chips = (l, now, f) => el('div', { className: 'chips' }, l.map(([v, t]) => el('button', { type: 'button', className: v === now ? 'on' : '', onclick: () => f(v) }, t)));
-      const head = el('div', { className: 'csh' }, el('i', { html: id === 'sep' ? '' : icon(I.icon) }), el('b', {}, I.label), ...(on ? [btn('left', '前へ移動', () => step(-1), { disabled: cur.i === 0 }), btn('right', '後へ移動', () => step(1), { disabled: cur.i === A.children.length - 1 })] : []), el('button', { type: 'button', className: on ? '' : 'primary', onclick: swap }, on ? 'しまう' : 'バーに出す'));
+      const head = el('div', { className: 'csh' }, el('i', { html: id === 'sep' ? '' : icon(I.icon) }), el('b', {}, I.label), ...(on ? [btn('left', '前へ移動', () => step(-1), { disabled: cur.i === 0 }), btn('right', '後へ移動', () => step(1), { disabled: cur.i === A.children.length - 1 })] : []), el('button', { type: 'button', className: on ? '' : 'primary', onclick: swap }, on ? 'しまう' : 'バーに出す'), ...(on && !id.startsWith('g:') && kindOf(U, id) ? [btnT('copy', '複製', () => { dupTool(U, id, false); pick(true, cur.i + 1, true); })] : []));
       if (id.startsWith('g:')) { const l = U.groupTools(id.slice(2)), t = l.includes(sub[id]) ? sub[id] : l.includes(U.t.tool) ? U.t.tool : I.icon; kids.push(chips(l.map((x) => [x, U.toolName(x)]), t, (v) => { sub[id] = v; edit(); })); U.bar({ t, box: body }); }
       else if (P) { kids.push(el('div', { className: 'chips' }, btnT('edit', '名前を付ける', async () => { const n = await U.ask('お気に入りの名前', P.name || '', '例: 赤の細線'); if (n != null) { P.name = n.trim(); done(); } }), btnT('trash', 'お気に入りから外す', () => { S.presets = S.presets.filter((p) => p !== P); S.layout = S.layout.filter((x) => x !== id); cur = null; done(); }))); U.bar({ t: P.t, st: P.s, box: body }); }
       else if (id === 'finger') kids.push(chips([['auto', '自動(ペン検出で移動)'], ['on', '常に書く'], ['off', '常に移動']], S.finger, (v) => { S.finger = v; U.t.slide = false; done(); })); else if (id === 'osnap') kids.push(chips([[true, '入'], [false, '切']], !!S.osnap, (v) => { if (!!S.osnap !== v) U.snapToggle(); }));

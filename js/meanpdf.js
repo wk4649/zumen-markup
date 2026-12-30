@@ -3,7 +3,7 @@ import * as G from './geom.js';
 import * as S from './shapes.js';
 import { blankPage, dispSize } from './model.js';
 import { tr } from './i18n.js';
-import { notes } from './prefs.js';
+import { notes, meanOf } from './prefs.js';
 const INK = '#1c2736';
 export function table(l, size, maxW) { // l: { c:色, t:文 }。c のないものはメモ(色の丸なし)
   // 左上を(0,0)とした表 → { w, h, a }
@@ -26,7 +26,7 @@ export function vacant(m, bw, bh, edge) { // 空いている所(表示座標)。
   return best;
 }
 export async function withMeans(app, d, flat) { // 書き出し用の文書に足す(元の文書は変えない)
-  const M = app.set.means, mode = M.pdf || 'first', l = M.l.filter((x) => x.t).map((x) => ({ c: x.c, t: tr(x.t) })).concat(M.np ? notes(app).map((t) => ({ t })) : []), p = d.pages[0]; if (mode === 'off' || !l.length || !p || p.lg) return d;
+  const M = app.set.means, mode = M.pdf || 'first', l = M.l.filter((x) => x.t).map((x) => ({ c: x.c, t: meanOf(app.set, x.t) })).concat(M.np ? notes(app).map((t) => ({ t })) : []), p = d.pages[0]; if (mode === 'off' || !l.length || !p || p.lg) return d;
   const [W, H] = dispSize(p), z = G.clamp(Math.min(W, H) / 842 * 11, 8.5, 60);
   if (mode === 'first') { const m = await inkMap(app, p); for (const k of [1, .85, .7]) { const t = table(l, z * k, W * .5), at = vacant(m, t.w, t.h, Math.min(W, H) * .02); if (at) return { ...d, pages: [{ ...p, annots: [...p.annots, ...put(p, t, ...at)], ...(flat || p.burn ? { lg: 'burn' } : {}) }, ...d.pages.slice(1)] }; } app.ui.toast('1ページ目に空きがないため、「色の意味」のページを先頭に付けました'); }
   let t, k = 2; do { t = table(l, z * k, W * .9); k *= .85; } while (t.h > H * .9 && k > .4); const q = blankPage(W, H), e = Math.min(W, H) * .05; return { ...d, pages: [{ ...q, annots: put(q, t, e, e), burn: true, lg: 'page' }, ...d.pages] };
