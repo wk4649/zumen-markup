@@ -1,4 +1,5 @@
 // 出図: 条件(色・種類・ページ)で書き込みを選び、修正箇所に番号と一覧ページを付けてPDFにする。元の図面データは変えない
+import { pickDialog } from './pick.js';
 import * as S from './shapes.js';
 import * as G from './geom.js';
 import { blankPage, dispSize } from './model.js';
@@ -73,18 +74,19 @@ export async function makeIssue(app, o) { // → 書き出し用の文書
   return { ...d, pages: P, assets };
 }
 // ---- 画面 ----
-export async function issueDialog(app, names) {
+const spans = (L) => { const o = []; for (const n of L) { const q = o.at(-1); if (q && q[1] === n) q[1]++; else o.push([n + 1, n + 1]); } return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(','); }; // ページの番号(0から) → 1-3,5
+export async function issueDialog(app, names, nums) {
   const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, T = tally(all), hasCk = all.some((p) => p.annots.some((a) => a.type === 'check')), full = () => ({ colors: new Set(T.colors.map((x) => x[0])), kinds: new Set(T.kinds.map((x) => x[0])) }), last = app.set.issue;
   const o = { ...full(), pages: 'all', checks: true, list: last?.list ?? true, dim: !!last?.dim, flat: last?.flat ?? true, foreign: true }, base = new Map(); let at = null, tk = 0;
   const cnt = el('b', { role: 'status' }), pv = el('div', { className: 'pv' }), pn = el('span'), range = el('input', { className: 'field', placeholder: '例: 1-3,5', 'aria-label': 'ページ範囲', oninput: () => upd() }), cC = el('div', { className: 'chips' }), cK = el('div', { className: 'chips' }), cP = el('div', { className: 'chips' }), note = el('p', { className: 'hint' });
-  let mode = 'all'; const chosen = () => { o.pages = mode === 'range' ? new Set(ui.parseRange(range.value, all.length)) : mode; return select(all, o); };
+  let mode = nums ? 'range' : 'all'; if (nums) range.value = spans(nums); const chosen = () => { o.pages = mode === 'range' ? new Set(ui.parseRange(range.value, all.length)) : mode; return select(all, o); };
   const chip = (set, k, kids, label) => el('button', { type: 'button', className: set.has(k) ? 'on' : '', 'aria-pressed': set.has(k), 'aria-label': label, onclick: () => { set.has(k) ? set.delete(k) : set.add(k); draw(); } }, ...kids);
   const quick = (key) => [el('button', { type: 'button', className: 'txt', onclick: () => { o[key] = full()[key]; draw(); } }, 'すべて選ぶ'), el('button', { type: 'button', className: 'txt', onclick: () => { o[key] = new Set(); draw(); } }, 'すべて外す')];
   const qC = el('span', {}, ...quick('colors')), qK = el('span', {}, ...quick('kinds'));
   const draw = () => {
     cC.replaceChildren(...T.colors.map(([c, n]) => { const nm = c === 'none' ? tr('色なし(画像)') : colorName(c, names); return chip(o.colors, c, [c === 'none' ? null : el('i', { className: 'swc', style: `background:${c}` }), raw(`${nm} ${n}`)], raw(`${nm} ${n}`)); }));
     cK.replaceChildren(...T.kinds.map(([k, n]) => chip(o.kinds, k, [raw(`${tr(KINDS[k])} ${n}`)], raw(tr(KINDS[k])))));
-    cP.replaceChildren(...[['all', 'すべてのページ'], ['hit', '該当する書き込みのあるページだけ'], ['range', 'ページを指定']].map(([k, l]) => el('button', { type: 'button', className: mode === k ? 'on' : '', onclick: () => { mode = k; draw(); if (k === 'range') range.focus(); } }, l))); range.hidden = mode !== 'range'; upd();
+    cP.replaceChildren(...[['all', 'すべてのページ'], ['hit', '該当する書き込みのあるページだけ'], ['range', 'ページを指定']].map(([k, l]) => el('button', { type: 'button', className: mode === k ? 'on' : '', onclick: () => { mode = k; draw(); if (k === 'range') range.focus(); } }, l)), el('button', { type: 'button', onclick: async () => { const r = await pickDialog(app, { choose: true }); if (r) { mode = 'range'; range.value = spans(r); draw(); } } }, '言葉で図面を選ぶ…')); range.hidden = mode !== 'range'; upd();
   };
   const upd = async () => { // 件数と見本
     const P = chosen(), sum = P.reduce((s, p) => s + p.annots.filter(target).length, 0), tot = T.colors.reduce((s, x) => s + x[1], 0), N = o.list ? number(P) : { pages: P, items: [] }; cnt.textContent = tr(`${tot}件中 ${sum}件を出力`) + ' / ' + tr(`${P.length}ページ分`) + (o.list ? ' / ' + tr(`修正箇所 ${N.items.length}か所`) : '');
