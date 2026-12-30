@@ -18,9 +18,9 @@ export function triangle(g) { // a:ヨコ b:タテ c:ナナメ t:角度(度) s:�
   else if (a != null && b != null) c = Math.hypot(a, b); else if (a != null && c != null && c > a) b = Math.sqrt((c - a) * (c + a)); else if (b != null && c != null && c > b) a = Math.sqrt((c - b) * (c + b)); else return null;
   return { a, b, c, t: t ?? Math.atan2(b, a) / D, s: s ?? b / a * 10 };
 }
-export function pitch({ s, t, h }, b) { // 勾配: s:10に対して t:角度(度) h:高低差(平面のタテ b が要る)。1つ渡すと全部を返す
-  if (h != null) { if (!(b > 0)) return null; s = h / b * 10; } else if (t != null) { if (!(t < 90)) return null; s = Math.tan(t * D) * 10; } if (!(s >= 0)) return null;
-  return { s, t: t ?? Math.atan(s / 10) / D, h: h ?? (b > 0 ? b * s / 10 : undefined) };
+export function pitch({ s, p, t, h }, b) { // 勾配: s:10に対して p:100に対して t:角度(度) h:高低差(平面のタテ b が要る)。1つ渡すと全部を返す
+  if (h != null) { if (!(b > 0)) return null; s = h / b * 10; } else if (p != null) s = p / 10; else if (t != null) { if (!(t < 90)) return null; s = Math.tan(t * D) * 10; } if (!(s >= 0)) return null;
+  return { s, p: p ?? s * 10, t: t ?? Math.atan(s / 10) / D, h: h ?? (b > 0 ? b * s / 10 : undefined) };
 }
 export function brace(a, b, h) { // 屋根面のブレース。a:勾配と直角の平面寸法 b:勾配の方向の平面寸法 h:高低差
   const L = Math.hypot(a, b, h); return { L, r: Math.hypot(b, h), t: Math.atan2(Math.hypot(b, h), a) / D, i: Math.asin(h / L) / D };
