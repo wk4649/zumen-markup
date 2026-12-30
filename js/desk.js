@@ -4,11 +4,11 @@ import * as S from './shapes.js';
 import * as DB from './store.js';
 import { icon } from './icons.js';
 import { raw, tr, locale } from './i18n.js';
-import { evalExpr, fmt, triangle, ratio, hms, parseHm } from './calc.js';
+import { evalExpr, fmt, triangle, pitch, brace, ratio, hms, parseHm } from './calc.js';
 const $ = (s) => document.querySelector(s), TABS = [['calc', '電卓'], ['tri', '長さ'], ['ratio', '比'], ['watch', 'ストップウォッチ'], ['timer', 'タイマー']], KEYS = ['C', '(', ')', '⌫', '√', 'x²', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.'];
 const DEF = { tab: 'calc', pos: null, hist: [], w: { n: '', t: 0, on: 0 }, log: [], tm: { min: 10, left: 6e5, end: 0 } }, coarse = () => matchMedia('(pointer:coarse)').matches;
 export class Desk {
-  constructor(app) { this.app = app; this.s = structuredClone(DEF); this.f = { tri: {}, triG: [], ratio: {}, ratioG: [] }; this.res = ''; this.rung = false; }
+  constructor(app) { this.app = app; this.s = structuredClone(DEF); this.f = { tri: {}, triG: [], bp: {}, bpG: [], bs: {}, bsG: [], ratio: {}, ratioG: [] }; this.res = ''; this.rung = false; }
   get ui() { return this.app.ui; }
   async init() {
     this.s = { ...structuredClone(DEF), ...await DB.kvGet('desk').catch(() => null) }; const E = this.E = $('#desk'); $('#deskb').onclick = () => this.toggle();
@@ -49,14 +49,27 @@ export class Desk {
   }
   hists() { const { el } = this.ui.kit; this.hl.replaceChildren(...this.s.hist.map(([e, r]) => el('button', { type: 'button', title: 'この答えを使う', onclick: () => { this.fresh = false; this.press(r); } }, el('span', {}, raw(e)), el('b', {}, raw('= ' + fmt(+r)))))); if (this.s.hist.length) this.hl.append(el('button', { type: 'button', className: 'dc', onclick: () => { this.s.hist = []; this.save(); this.hists(); } }, '履歴を消す')); }
   // ---- 入れた分だけ残し、残りを計算する欄 ----
-  solver(k, defs, max, solve) { // defs: [記号, 名前, 小数の桁]
+  solver(k, defs, max, solve, after) { // after: 答えの出し方を自分で決めるとき
+    // defs: [記号, 名前, 小数の桁]
     const F = this.f[k], O = k + 'G', I = {}; let pick = null; const run = () => {
       const g = {}; let bad = false; for (const q of this.f[O]) { const v = evalExpr(F[q]); if (Number.isFinite(v)) g[q] = v; else bad = true; } const r = !bad && this.f[O].length === max ? solve(g) : null; const calc = defs.filter(([q]) => !this.f[O].includes(q));
-      for (const [q, , d] of calc) { I[q].value = r ? fmt(r[q], d) : ''; I[q].classList.toggle('got', !!r); } for (const q of this.f[O]) I[q].classList.remove('got'); const c = r && (calc.find(([q]) => q === pick) || calc[0]); if (c) this.show(fmt(r[c[0]], c[2]), max === 2 ? c[1] : ''); else this.show(''); this.msg.textContent = tr(!r && !bad && this.f[O].length === max ? 'この組み合わせでは計算できません。数字を確認してください' : max === 2 ? '分かっている2つを入れると、残りが出ます' : '分かっている3つを入れると、残りの1つが出ます'); };
-    for (const [q, l] of defs) { const i = I[q] = this.field({ 'aria-label': l, value: this.f[O].includes(q) ? F[q] : '' }); i.oninput = () => { const L = this.f[O].filter((z) => z !== q && !(k === 'tri' && 'ts'.includes(z) && 'ts'.includes(q))); if (i.value.trim()) { F[q] = i.value; L.push(q); while (L.length > max) L.shift(); } this.f[O] = L; run(); }; i.onfocus = () => { if (i.classList.contains('got')) { pick = q; run(); } i.select(); }; }
+      for (const [q, , d] of calc) { I[q].value = r ? fmt(r[q], d) : ''; I[q].classList.toggle('got', !!r); } for (const q of this.f[O]) I[q].classList.remove('got'); if (after) return after(r, !r && !bad && this.f[O].length === max); const c = r && (calc.find(([q]) => q === pick) || calc[0]); if (c) this.show(fmt(r[c[0]], c[2]), max === 2 ? c[1] : ''); else this.show(''); this.msg.textContent = tr(!r && !bad && this.f[O].length === max ? 'この組み合わせでは計算できません。数字を確認してください' : max === 2 ? '分かっている2つを入れると、残りが出ます' : '分かっている3つを入れると、残りの1つが出ます'); };
+    for (const [q, l] of defs) { const i = I[q] = this.field({ 'aria-label': l, value: this.f[O].includes(q) ? F[q] : '' }); i.oninput = () => { const L = this.f[O].filter((z) => z !== q && !(k === 'tri' && 'ts'.includes(z) && 'ts'.includes(q))); if (i.value.trim()) { F[q] = i.value; L.push(q); while (L.length > max) L.shift(); } this.f[O] = L; run(); }; i.onfocus = () => { if (!after && i.classList.contains('got')) { pick = q; run(); } i.select(); }; }
     this.msg = this.ui.kit.el('p', { className: 'hint' }); const clear = this.ui.kit.el('button', { type: 'button', className: 'dc', onclick: () => { this.f[k] = {}; this.f[O] = []; this.draw(); } }, '全部消す'); return { I, run, clear };
   }
   tri(B) {
+    const m = this.s.tri === 'brace'; B.append(this.ui.kit.el('div', { className: 'chips' }, [[false, '直角三角形'], [true, '勾配ブレース']].map(([v, l]) => this.ui.kit.el('button', { type: 'button', className: v === m ? 'on' : '', 'aria-pressed': String(v === m), onclick: () => { this.s.tri = v ? 'brace' : ''; this.save(); this.draw(); this.place(); } }, l)))); if (m) this.braceTab(B); else this.triTab(B);
+  }
+  braceTab(B) { // 平面の三角形と勾配から、屋根面のブレースの実長
+    const { el } = this.ui.kit, P = [['a', 'ヨコ(勾配と直角)', 2], ['b', 'タテ(勾配の方向)', 2], ['c', '平面のナナメ', 2], ['t', '平面の角度', 3]], Q = [['s', '勾配(10に対して)', 3], ['t', '勾配の角度', 3], ['h', '高低差', 2]], list = el('div', { className: 'dv' }); let p = null, pick = 'L', bad = false;
+    const pl = this.solver('bp', P, 2, triangle, (r, x) => { p = r; bad = x; sl.run(); }), sl = this.solver('bs', Q, 1, (g) => pitch(g, p?.b), (r, x) => {
+      const v = p && r && r.h != null ? brace(p.a, p.b, r.h) : null, R = v ? [['L', 'ブレースの実長', fmt(v.L, 2)], ['r', 'タテの勾配なりの長さ', fmt(v.r, 2)], ['t', '屋根面での角度', fmt(v.t, 3) + '°'], ['i', 'ブレースの傾き', fmt(v.i, 3) + '°']] : [], c = R.find(([k]) => k === pick);
+      this.show(c?.[2] || '', c?.[1] || ''); list.replaceChildren(...R.map(([k, l, t]) => el('button', { type: 'button', className: k === pick ? 'on' : '', 'aria-pressed': String(k === pick), onclick: () => { pick = k; sl.run(); } }, el('span', {}, l), el('b', {}, raw(t)))));
+      this.msg.textContent = tr(bad || (x && (p || this.f.bsG[0] !== 'h')) ? 'この組み合わせでは計算できません。数字を確認してください' : v ? '芯から芯までの長さです。端の引きは入っていません' : '平面の2つと、勾配の1つを入れてください'); });
+    const ans = this.out(); ans.classList.add('stay'); const t = (x, y, s, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}">${tr(s)}</text>`, rows = (d, I) => el('div', { className: 'dg two' }, d.map(([q, l]) => el('label', {}, el('span', {}, l), I[q], el('em', {}, raw(q === 't' ? '°' : q === 's' ? '/10' : '')))));
+    B.append(el('div', { className: 'df', html: `<svg viewBox="0 0 340 106" aria-hidden="true"><path d="M14 18H100V84H14z M42 84A28 28 0 0 0 36.200 67"/><path class="s" d="M14 84L100 18"/>${t(57, 100, 'ヨコ')}${t(105, 56, 'タテ', 'start')}${t(57, 12, '平面')}<path d="M150 100H218L256 76"/><path d="M150 100L256 76" stroke-dasharray="4 3"/><path d="M256 76V26"/><path class="r" d="M150 100H218L256 26H188z"/><path class="s" d="M150 100L256 26"/>${t(260, 56, '高低差', 'start')}${t(222, 18, '屋根面')}</svg>` }), el('h4', {}, '平面(どれか2つ)'), rows(P, pl.I), el('h4', {}, '勾配(どれか1つ)'), rows(Q, sl.I), this.msg, ans, list, el('button', { type: 'button', className: 'dc', onclick: () => { Object.assign(this.f, { bp: {}, bpG: [], bs: {}, bsG: [] }); this.draw(); } }, '全部消す')); pl.run();
+  }
+  triTab(B) {
     const { el } = this.ui.kit, defs = [['a', 'ヨコ(底辺)', 2], ['b', 'タテ(高さ)', 2], ['c', 'ナナメ(斜辺)', 2], ['t', '角度', 3], ['s', '勾配(10に対して)', 3]], { I, run, clear } = this.solver('tri', defs, 2, triangle), t = (x, y, s, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}">${tr(s)}</text>`;
     B.append(el('div', { className: 'df', html: `<svg viewBox="0 0 300 104" aria-hidden="true"><path class="s" d="M60 82H230V18z"/><path d="M220 82V72H230 M88 82A28 28 0 0 0 86.500 72"/>${t(145, 99, 'ヨコ')}${t(238, 54, 'タテ', 'start')}${t(134, 42, 'ナナメ', 'end')}${t(98, 77, '角度', 'start')}</svg>` }), el('div', { className: 'dg' }, defs.map(([q, l]) => el('label', {}, el('span', {}, l), I[q], el('em', {}, raw(q === 't' ? '°' : q === 's' ? '/10' : ''))))), this.msg, this.out(), clear); run();
   }
