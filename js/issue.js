@@ -20,11 +20,11 @@ export function colorName(c, names) { // 決まった色でなければ、近い
   if (names[c]) return tr(names[c]); const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; if (d < 30) return tr(hi < 80 ? '黒' : hi > 235 ? '白' : '灰');
   const h = (hi === v[0] ? (v[1] - v[2]) / d + 6 : hi === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4) % 6 * 60; return tr(h < 16 || h >= 345 ? '赤' : h < 45 ? '橙' : h < 70 ? '黄' : h < 165 ? '緑' : h < 200 ? '水色' : h < 255 ? '青' : h < 290 ? '紫' : '桃');
 }
-const target = (a) => a.type !== 'check' && !a.redact && !a.cut, NB = '#d01818';
+const target = (a) => a.type !== 'check' && !a.sn /* 連番は修正の書き込みに数えない */ && !a.redact && !a.cut, NB = '#d01818';
 export function tally(pages) { const c = new Map(), k = new Map(); for (const p of pages) for (const a of p.annots) if (target(a)) { c.set(colorOf(a), (c.get(colorOf(a)) || 0) + 1); k.set(kindOf(a), (k.get(kindOf(a)) || 0) + 1); } return { colors: [...c].sort((a, b) => b[1] - a[1]), kinds: Object.keys(KINDS).filter((x) => k.has(x)).map((x) => [x, k.get(x)]) }; }
 // o: { colors:Set, kinds:Set, pages:'all'|'hit'|'star'(星印のある図面)|Set(番号), checks:bool } → 条件に合う書き込みだけのページ
 export function select(pages, o) {
-  return pages.map((p, i) => ({ ...p, no: i, annots: p.annots.filter((a) => (a.type === 'check' ? o.checks : a.redact || a.cut || (o.colors.has(colorOf(a)) && o.kinds.has(kindOf(a))))) }))
+  return pages.map((p, i) => ({ ...p, no: i, annots: p.annots.filter((a) => (a.type === 'check' ? o.checks : a.redact || a.cut || a.sn || (o.colors.has(colorOf(a)) && o.kinds.has(kindOf(a))))) }))
     .filter((p, i) => { const ck = pages[i].annots.some((a) => a.type === 'check'); if (ck && !p.src && !o.checks) return false; return o.pages === 'all' ? true : o.pages === 'star' ? pages[i].annots.some((a) => target(a) && isStar(a)) : o.pages === 'hit' ? p.annots.some(target) || (ck && o.checks) : o.pages.has(i); });
 }
 // 近くにまとまった書き込み(手書きの1画ずつ、雲と文字など)を1か所として数える。並びは表示の上から下、左から右
@@ -81,7 +81,7 @@ export async function makeIssue(app, o) { // → 書き出し用の文書
   return { ...d, pages: P, assets };
 }
 // ---- 画面 ----
-const spans = (L) => { const o = []; for (const n of L) { const q = o.at(-1); if (q && q[1] === n) q[1]++; else o.push([n + 1, n + 1]); } return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(','); }; // ページの番号(0から) → 1-3,5
+export const spans = (L) => { const o = []; for (const n of L) { const q = o.at(-1); if (q && q[1] === n) q[1]++; else o.push([n + 1, n + 1]); } return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(','); }; // ページの番号(0から) → 1-3,5
 export async function issueDialog(app, names, nums) {
   const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, T = tally(all), hasCk = all.some((p) => p.annots.some((a) => a.type === 'check')), full = () => ({ colors: new Set(T.colors.map((x) => x[0])), kinds: new Set(T.kinds.map((x) => x[0])) }), last = app.set.issue;
   const o = { ...full(), pages: 'all', checks: true, list: last?.list ?? true, dim: !!last?.dim, flat: last?.flat ?? true, foreign: true }, base = new Map(); let at = null, tk = 0;

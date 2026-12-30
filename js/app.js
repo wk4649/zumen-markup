@@ -22,6 +22,7 @@ import * as IO from './pdfio.js';
 import { UIDEF, defLayout } from './bars.js';
 import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
+import { serialDialog } from './serial.js';
 import { memoDialog } from './memolist.js';
 import { printDialog } from './print.js';
 import { inspectDialog } from './inspectui.js';
@@ -148,6 +149,7 @@ class App {
   async replace() { if (this.m.doc.co && !this.co.hold) return this.ui.dialog('共同作業中は差し替えられません', '図面が新しい版になったら、全員分を1つのPDFにしてから共同作業をやめ、新しい版で始めてください。', [['閉じる', null, 'primary']]); const r = await this.getPdf(); if (r) await replaceDialog(this, ...r); }
   inspect() { return inspectDialog(this); }
   pickup() { return pickDialog(this); }
+  serial(nums) { return serialDialog(this, nums); }
   async issue(nums) { const o = await issueDialog(this, COLOR_NAMES, nums); if (o) await this.shareDialog({ issue: o }); }
   async memoList() { const o = await memoDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async crop(p, s, x0, y0, w, h, V = this.v) { // ページの一部(表示座標)を書き込みごと画像にする
