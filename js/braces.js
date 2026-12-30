@@ -2,6 +2,9 @@
 import * as G from './geom.js';
 import { num } from './inspect.js';
 const MARK = /^(?=.*[A-Z])[A-Z0-9]+-\d+[A-Z]?$/i, dec = (s) => (/\.\d/.test(s.normalize('NFKC')) ? .05 : .5);
+export function drawKind(R) { // 図面の名前(○○詳細図)から種類を見る → 'brace' / 'other'(柱・梁など) / ''(読み取れない)
+  const T = R.texts.map((t) => t.s.normalize('NFKC').replace(/\s/g, '')).filter((s) => /詳細図|製作図|部材図/.test(s)); return T.some((s) => /ブレース/.test(s)) ? 'brace' : T.some((s) => /柱|梁|胴縁|母屋/.test(s)) ? 'other' : '';
+}
 export function findBraces(R, D) {
   const side = R.texts.reduce((n, t) => n + (Math.abs(t.u[0]) > .99 ? t.s.length : Math.abs(t.u[1]) > .99 ? -t.s.length : 0), 0) < 0; // 横向きに回った図面: 文字の向きを横とみなす
   const tilt = D.filter((d) => Math.abs(d.dir[0]) > .05 && Math.abs(d.dir[1]) > .05).map((d) => { const s = d.dir[0] < 0 ? -1 : 1, e = [d.t.at(d.lo, d.y), d.t.at(d.hi, d.y)]; return { d, p: s < 0 ? e.reverse() : e, u: d.dir.map((v) => v * s) }; }), G1 = [];
