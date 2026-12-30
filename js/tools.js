@@ -1,6 +1,7 @@
 // 入力(ペン・指・マウス)とツールの動作
 import { pressMenu } from './press.js';
 import { Shot } from './shot.js';
+import { GroupBar, isGroup } from './groupbar.js';
 import * as G from './geom.js';
 import { tr } from './i18n.js';
 import * as S from './shapes.js';
@@ -12,7 +13,7 @@ const LINEK = ['color', 'width', 'op', 'dash', 'ends', 'hs', 'cs', 'fill', 'fop'
 const NOW = ['calib', 'shot', 'refer', 't-copy']; // 選んだらすぐ1回使うもの。「移動」のままでも働く
 export class Tools {
   constructor(model, view, ui, set) {
-    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.mv = true; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = []; this.shot = new Shot(this);
+    Object.assign(this, { m: model, v: view, ui, set }); this.tool = 'hand'; this.mv = true; this.ptr = new Map(); this.lastPen = -1e9; this.g = null; this.poly = null; this.penSeen = false; this.clip = []; this.trail = []; this.shot = new Shot(this); this.gbar = new GroupBar(this);
     const s = view.stage, on = (t, f, o) => s.addEventListener(t, f, o);
     on('pointerdown', (e) => this.down(e)); on('pointermove', (e) => this.move(e)); on('pointerup', (e) => this.up(e)); on('pointercancel', (e) => this.up(e, true)); on('pointerleave', () => { if (!this.g) { this.hover = null; this.overlay(); } });
     on('contextmenu', (e) => e.preventDefault()); for (const t of ['touchstart', 'touchmove']) on(t, (e) => { if (e.target === view.live) e.preventDefault(); }, { passive: false });
@@ -265,7 +266,7 @@ export class Tools {
   pasteTo(pages) { const l = this.m.selected(), src = l[0]?.p.id, set = new Set(pages.map((p) => p.id)); if (!l.length) return 0; let n = 0; this.m.commit(this.m.pages.map((p) => { if (!set.has(p.id) || p.id === src) return p; n++; return { ...p, annots: [...p.annots, ...this.m.clone(l.map((x) => x.a), (a) => ({ ...a, t: Date.now() }))] }; })); return n; }
   // レーザーポインター(残らない線)
   glow() { if (this.gl) return; const f = () => { const now = performance.now(); this.trail = this.trail.map((l) => l.filter((q) => now - q.t < 900)).filter((l) => l.length); this.gl = this.trail.length || this.g?.k === 'laser' ? requestAnimationFrame(f) : 0; this.overlay(); }; this.gl = requestAnimationFrame(f); }
-  group(on) { const gid = on ? S.uid() : undefined; this.m.mapAnnots(new Set(this.m.sel), (a) => ({ ...a, gid })); this.m.emit('select'); }
+  group(on) { const l = this.m.selected().map(({ a }) => a); if (on ? l.length < 2 || isGroup(l) : !l.some((a) => a.gid)) return; const gid = on ? S.uid() : undefined; this.m.mapAnnots(new Set(this.m.sel), (a) => ({ ...a, gid })); this.m.emit('select'); this.ui.toast(on ? 'グループにしました。次からは、どれか1つを押すとまとめて選べます' : 'グループを解除しました', '元に戻す', () => this.ui.app.undo()); }
 
   // ---- 文字入力 ----
   newText(p, q, w, leader) { const s = this.st('text'), a = { id: S.uid(), type: 'text', x: q[0], y: q[1] - (w ? 0 : s.size * .7), w: w || 10, h: 10, auto: !w, text: '', size: s.size, color: s.color, fill: s.fill, border: s.border || !!leader, op: s.op ?? 1, angle: 0, leader }; for (const k of ['fop', 'font', 'bold', 'italic', 'ul', 'strike', 'align']) if (s[k]) a[k] = s[k]; let f = S.fitText(a); if (p.rot) f = S.moveBy(f, G.rotAbout(q, this.up0(p))); this.editText(p, f, true); }
@@ -290,7 +291,7 @@ export class Tools {
     if (this.tool === 'refer') this.ui.app.refer.paint(c);
     if (this.sn && v.rectOf(this.sn.p.id)) { const [x, y] = G.apply(v.mat(this.sn.p), this.sn.q); c.strokeStyle = '#0a9a3a'; c.lineWidth = 2; c.beginPath(); if (this.sn.k === 'point') c.rect(x - 6, y - 6, 12, 12); else { c.moveTo(x - 6, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6); } c.stroke(); }
     for (const l of this.trail) { const now = performance.now(); c.lineCap = 'round'; c.strokeStyle = this.st('laser').color; for (let i = 0; i < l.length; i++) { const a = l[Math.max(0, i - 1)].s, b = l[i].s; c.globalAlpha = Math.max(0, 1 - (now - l[i].t) / 900); c.lineWidth = 5; c.beginPath(); c.moveTo(...a); c.lineTo(b[0] + .01, b[1]); c.stroke(); } if (this.g?.k === 'laser' && l === this.trail.at(-1)) { c.globalAlpha = 1; this.dot(c, l.at(-1).s, 6); } c.globalAlpha = 1; }
-    this.shot.paint(c, g);
+    this.shot.paint(c, g); this.gbar.paint(g);
     const f = this.frame(); if (f && v.rectOf(f.p.id)?.on) { const { H, box } = this.handles(f); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.4; if (!(f.single && S.hasVerts(f.l[0].a))) { c.beginPath(); box.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); c.setLineDash(f.l.length > 1 ? [5, 3] : []); c.stroke(); c.setLineDash([]); } for (const h of H) { if (h.k === 'rot') { c.beginPath(); c.moveTo(...h.from); c.lineTo(...h.s); c.stroke(); } this.dot(c, h.s, h.k === 'rot' ? 6.5 : 5.5, h.k === 'rot'); } }
   }
   dot(c, s, r, solid) { c.beginPath(); c.arc(s[0], s[1], r, 0, 7); c.fillStyle = solid ? '#2f6fed' : '#fff'; c.fill(); c.strokeStyle = '#2f6fed'; c.lineWidth = 1.6; c.stroke(); }

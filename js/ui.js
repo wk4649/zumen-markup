@@ -1,4 +1,5 @@
 // 画面部品: 上部バー、ツール、設定バー、パネル、円形メニュー、ダイアログ
+import { isGroup } from './groupbar.js';
 import { recolorDialog, days, dayName, can } from './recolor.js';
 import { fileName, meaning, legend, meansDialog, wordChips, swapHands, layout, ZOOM } from './prefs.js';
 import * as S from './shapes.js';
@@ -129,7 +130,7 @@ export class UI {
       const T = new Set(sel.map((a) => a.type)), only = (...x) => [...T].every((q) => x.includes(q)), one = sel.length === 1, x0 = this.m.selected()[0], hl = sel.every((a) => a.hl || (a.type === 'tmark' && a.mk === 'hl'));
       if (one && T.has('text')) out.push(btn('edit', '文字を編集', () => this.t.editText(x0.p, x0.a))); if (one && T.has('note')) out.push(btn('edit', '付箋を編集', () => this.editNote(x0.a, x0.p))); if (one && T.has('link')) out.push(btn('edit', 'リンク先を編集', () => this.editLink(x0.a))); if (one && T.has('audio')) out.push(btn('play', '再生', () => this.playAudio(x0.a))); if (one && sel[0].kind === 'count') out.push(btn('edit', '名称を付ける', async () => { const n = await this.ask('数えるものの名称', sel[0].name || '', '例: 2GX1'); if (n != null) put('name', n); }));
       out.push(btn('trash', '削除', () => this.m.remove(this.m.sel), { className: 'danger' }), btn('copy', '複製', () => this.t.duplicate()));
-      const more = btn('arrange', '重なり・反転・整列', () => this.arrange(more, sel.length)); more.dataset.pop = 1; out.push(more); if (sel.length > 1) { const g = sel[0].gid && sel.every((a) => a.gid === sel[0].gid); out.push(btn('group', g ? 'グループ解除' : 'グループ化', () => this.t.group(!g), { className: g ? 'on' : '' })); }
+      const more = btn('arrange', '重なり・反転・整列', () => this.arrange(more, sel.length)); more.dataset.pop = 1; out.push(more); if (sel.length > 1) { const g = isGroup(sel); out.push(btn(g ? 'ungroup' : 'group', g ? 'グループを解除' : 'グループにする', () => this.t.group(!g), { className: g ? 'on' : '' })); }
       if (!only('text', 'note', 'audio', 'link')) out.push(btn('memo', 'メモを付ける', () => this.editMemo(sel), { className: sel[0].memo ? 'on' : '' })); out.push(btn('star', 'よく使う書き込みに登録', () => this.app.addLib(sel)));
       sep(); if (!T.has('image') && !sel.some((a) => a.redact)) colors(hl ? HLC : COLORS); const ink = !only('text', 'note', 'image', 'stamp', 'audio', 'link', 'tmark') && !sel.every((a) => a.kind === 'count') && !sel.some((a) => a.redact);
       if (ink) width(hl ? 40 : 14); if (!sel.some((a) => a.redact || S.isPin(a))) op(); if (only('text', 'measure')) range('大きさ', 'size', 4, 72, 1); if (only('text')) font(); if (only('line', 'polyline', 'rect', 'ellipse', 'polygon', 'measure') && ink) dash(); if (only('line', 'polyline')) ends(); if (only('polyline')) tog('なめらか', 'curve');

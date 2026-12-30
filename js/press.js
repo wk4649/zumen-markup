@@ -4,6 +4,7 @@ import * as S from './shapes.js';
 import { raw, tr } from './i18n.js';
 import { colorOf, groups } from './issue.js';
 import { collect } from './memolist.js';
+import { isGroup } from './groupbar.js';
 import { wordsDialog } from './prefs.js';
 const $ = (s) => document.querySelector(s);
 export function turn(t, deg) { // 選択中の書き込みを、見た目の中心で回す(右回りが正)
@@ -29,7 +30,7 @@ export function pressMenu(ui, s, touch) {
     const l = M.selected(), { a, p } = l[0], one = l.length === 1, edit = one && { text: () => T.editText(p, a), link: () => ui.editLink(a), note: () => ui.editNote(a, p, s) }[a.type], rot = l.some((x) => !S.isPin(x.a));
     const mk = l.filter((x) => x.a.type !== 'link' && !x.a.cut), dn = mk.length && mk.every((x) => x.a.done), col = l.filter((x) => !S.isPin(x.a) && x.a.type !== 'image' && !x.a.redact && !x.a.cut);
     L = [...(mk.length ? [b('check', dn ? '済を外す' : '済にする', () => finish(ui, !dn), { className: 'w' })] : []), ...(col.length ? [colorRow(ui, col)] : []), hr(), ...(rot ? [btnT('rotr', '右に90°回す', () => turn(T, 90)), btnT('rotl', '左に90°回す', () => turn(T, -90)), b('angle', '角度を決めて回す', async () => { const v = await ui.ask('回す角度(右回り。左回りは−)', '45', '', 'text'), n = parseFloat(String(v ?? '').normalize('NFKC').replace(/[−ー–]/g, '-')); if (isFinite(n)) turn(T, n % 360); }), hr(), b('fliph', '左右反転', () => T.flip(true)), b('flipv', '上下反転', () => T.flip(false)), hr()] : []),
-      ...(edit ? [b('edit', '内容を直す', edit)] : []), b('copy', '複製', () => T.duplicate()), b('clip', 'コピー', () => { T.copy(); ui.toast('コピーしました。何もない所を長押しすると貼り付けできます'); }), ...(T.clip.length ? [b('paste', 'ここに貼り付け', () => { const g = T.v.pageAt(...s) || p; T.paste(g, T.v.toPage(g, ...s)); })] : []), ...(one && a.type !== 'note' ? [b('note', 'メモ', () => ui.editMemo([a]))] : []), b('front', '最前面へ', () => M.order(true)), b('back', '最背面へ', () => M.order(false)), hr(), mark(p), b('trash', '削除', () => M.remove(new Set(M.sel)), { className: 'danger' })];
+      ...(edit ? [b('edit', '内容を直す', edit)] : []), b('copy', '複製', () => T.duplicate()), b('clip', 'コピー', () => { T.copy(); ui.toast('コピーしました。何もない所を長押しすると貼り付けできます'); }), ...(T.clip.length ? [b('paste', 'ここに貼り付け', () => { const g = T.v.pageAt(...s) || p; T.paste(g, T.v.toPage(g, ...s)); })] : []), ...(one && a.type !== 'note' ? [b('note', 'メモ', () => ui.editMemo([a]))] : []), ...(one ? [] : [((g) => b(g ? 'ungroup' : 'group', g ? 'グループを解除' : 'グループにする', () => T.group(!g), { className: 'w' }))(isGroup(l.map((x) => x.a)))]), b('front', '最前面へ', () => M.order(true)), b('back', '最背面へ', () => M.order(false)), hr(), mark(p), b('trash', '削除', () => M.remove(new Set(M.sel)), { className: 'danger' })];
   } else {
     const p = T.v.pageAt(...s) || M.pages[T.v.current()], q = T.v.toPage(p, ...s), all = M.pages.length > 1;
     const words = (f, ...pre) => () => show([...pre, ...ui.set.words.map((w) => b('word', raw(tr(w)), () => f(tr(w)))), hr(), b('edit', '言葉を編集', () => wordsDialog(ui))]); let find = null;

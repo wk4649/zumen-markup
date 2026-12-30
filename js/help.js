@@ -2,6 +2,7 @@
 // 機能を変えたら NEWS の先頭に追記する(追記がないと make_sw.py が止まる)。ツールを足したら TOOLH にも足す(ないとテストが失敗する)。
 // 版を上げるとき: 新しい仕様なら HELP の行に追加した版を書く。直しだけなら NEWS に x: 0 を書く(make_sw.py が確かめる)
 export const NEWS = [ // f: 項目ごとの図の名前(figs.js の FIG)
+  { v: '1.50', d: '2026-12-30', ja: ['「囲んで選択」で2つ以上選ぶと、すぐ上に「グループにする」が出ます。グループにした物は、どれか1つを押すとまとめて選べて、一緒に動かせます。長押し・右クリックからもできます'], vi: ['Khi khoanh chọn từ 2 mục, nút “Nhóm lại” hiện ngay phía trên. Sau khi nhóm, chạm một mục là chọn và di chuyển cả nhóm. Cũng có trong menu nhấn giữ / chuột phải'], f: ['grouping'] },
   { v: '1.49', d: '2026-12-30', ja: ['「計算・時計」の「長さ」に「図面の寸法を確認」を追加しました。ブレースの( )の寸法を入れると、合っているかを✓と✗で知らせます。勾配は覚えるので、次からは入れ直さなくて済みます'], vi: ['Thêm “Kiểm tra kích thước” vào mục “Chiều dài”: nhập kích thước trong ( ) của giằng, ứng dụng báo ✓ hoặc ✗. Độ dốc được nhớ nên lần sau không cần nhập lại'], f: ['bracechk'] },
   { v: '1.48', d: '2026-12-30', ja: ['ほかのPDFアプリで書いた線・図形・文字・印などを、このアプリで選んで直せるようにしました。PDFを開くと、直せるようにするか聞きます', '読み替えられない寸法やスタンプは、動かす・大きさを変える・消すができる絵になります'], vi: ['Đường, hình, chữ, dấu viết bằng ứng dụng PDF khác nay chọn và sửa được trong ứng dụng này. Khi mở PDF, ứng dụng sẽ hỏi', 'Kích thước hay con dấu không chuyển được sẽ thành ảnh, có thể di chuyển, đổi cỡ, xóa'], f: ['other', 'otherpic'] },
   { v: '1.47', d: '2026-12-30', ja: ['色の意味の小窓を動かすと、横に長く伸びて余白が広がるのを直しました', '小窓の右下の角を引っ張ると、大きさを変えられます。「編集・メモ」から、大きさと背景(色・半透明・透明)も選べます'], vi: ['Sửa lỗi khung ý nghĩa màu bị kéo dài, thừa khoảng trống khi di chuyển', 'Kéo góc dưới bên phải của khung để đổi cỡ. Trong “Sửa・Ghi chú” cũng chọn được cỡ và nền (màu, mờ, trong suốt)'], f: ['meanfit', 'meansize'] },
@@ -85,6 +86,7 @@ export const HELP = [ // [項目, 説明, ベトナム語の項目, 説明, 図�
     ['言葉・雲マークを置く', '何もない所を長押し →「言葉をここに置く」か「雲マークと指摘文」。雲マークは置いた後に四隅で大きさを変えられます', 'Đặt từ, đám mây', 'Nhấn giữ chỗ trống → “Đặt từ có sẵn” hoặc “Đám mây và ghi chú”. Sau khi đặt, kéo góc để đổi kích thước đám mây', 'cloudnote', '1.22'],
     ['しおり', '長押し →「しおり」で一覧が出ます。名前を押すとそのページへ移動します。今のページに付ける・直す・外すもできます', 'Dấu trang', 'Nhấn giữ → “Dấu trang” để xem danh sách. Chạm tên để đến trang đó. Có thể thêm, sửa hoặc bỏ dấu của trang hiện tại', 'bookmark', '1.23'],
     ['同じ文字をさがす', '図面の部材番号などの上で長押しします。文字のないスキャン図面では使えません', 'Tìm chữ giống nhau', 'Nhấn giữ trên mã cấu kiện của bản vẽ. Không dùng được với bản vẽ scan không có chữ', 'findhere', '1.22'],
+    ['まとめてグループにする', '「選択」の「囲んで選択」で囲み、上に出る「グループにする」を押します。次からは、どれか1つを押すと全部が選ばれ、一緒に動かす・消す・色を変えるなどができます。ばらすときは、押して「グループを解除」です。ページをまたぐグループは作れません', 'Nhóm nhiều ghi chú', 'Dùng “Khoanh để chọn” trong “Chọn”, rồi bấm “Nhóm lại” hiện phía trên. Từ đó chạm một mục là chọn cả nhóm để di chuyển, xóa, đổi màu. Muốn tách thì chạm rồi bấm “Bỏ nhóm”. Không nhóm được các mục ở trang khác nhau', 'grouping', '1.50'],
     ['ペンを止める', '線は直線に、囲みは円・四角に整います', 'Giữ yên bút', 'Nét thành đường thẳng, vòng kín thành tròn / chữ nhật', 'still'],
     ['ペンの消しゴム側・横ボタン', '消しゴム・囲んで選択になります', 'Đầu tẩy / nút bên của bút', 'Thành tẩy / khoanh chọn', 'penend'],
     ['連続線・面積', '点をタップし、最後の点をもう一度タップすると終わります', 'Đường gấp khúc, diện tích', 'Chạm từng điểm, chạm lại điểm cuối để kết thúc', 'tapend'],
