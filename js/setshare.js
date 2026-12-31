@@ -4,7 +4,7 @@ import { tr, raw, locale } from './i18n.js';
 import { ymd } from './prefs.js';
 import { restart } from './renew.js';
 // 設定の名前 → まとまり。ここに無い名前は「操作とファイル」に入る
-const G = { tool: 'layout presets styles pal stamp chs chw keys ruler snap osnap hold serial adds tool', place: 'ui lefty pright zoom size barMin side tabv', look: 'look', words: 'means words word wordsOwn warn', reg: 'stamps dateStamp', check: 'checks viList', me: 'author coName lang' };
+const G = { tool: 'layout railLock presets styles pal stamp chs chw keys ruler snap osnap hold serial adds tool', place: 'ui lefty pright zoom size barMin side tabv', look: 'look', words: 'means words word wordsOwn warn', reg: 'stamps dateStamp', check: 'checks viList', me: 'author coName lang' };
 export const NAMES = { tool: 'ツールの並び・色・太さ・お気に入り', place: 'バーの場所・文字の大きさ・利き手', use: '操作とファイル名の決まり', words: '色の意味・よく使う言葉・注意書きのデザイン', reg: '登録したスタンプ・書き込み', check: 'チェックリスト', look: 'デザイン', me: '名前・言語・署名' };
 const OF = new Map(Object.entries(G).flatMap(([g, l]) => l.split(' ').map((k) => [k, g]))), groupOf = (k) => OF.get(k) || 'use';
 const SKIP = new Set(['seen', 'mvTip', 'rulerTip', 'base']), KEEP = 'before-share'; // 端末ごとの控え

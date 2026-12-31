@@ -1,5 +1,6 @@
 // ツールのバーの中で、そのまま並べ替える。マウスはドラッグ。指・ペンは、バーが画面に収まっていればすぐ動かせる。
 // 長いバーは、少し押してから動かすか、バーと直角の向きへ引き出す(すぐ動かすとバーが送られる)。動かさずに離すとメニュー
+// ピン(railLock)で固定しているときは並べ替えない。バーを送る・長押しのメニュー・押して選ぶ、はそのまま
 // ブラウザ任せの画面送りは、並べ替えと取り違えて操作を取り消すので使わない(touch-action:none)。送りもここで行う
 const $ = (s) => document.querySelector(s), HOLD = 200, MENU = 450;
 export function railSort(ui) {
@@ -18,20 +19,20 @@ export function railSort(ui) {
   const roll = (v) => { const f = () => { if (Math.abs(v) < .5) return; by(-v); v *= .94; glide = requestAnimationFrame(f); }; f(); };
   const end = (ok) => {
     const c = d; if (!c) return; if (c.touch) last = performance.now(); if (c.mv && ok) { c.wait = 0; seat(); } d = null; clearTimeout(c.tm); if (c.roll) { eat(); if (ok && performance.now() - c.at < 60) roll(c.v); return; }
-    if (!c.on) return; cancelAnimationFrame(c.rf); c.g.remove(); c.t.classList.remove('lift'); R.classList.remove('moving'); B.sorting = false;
+    if (!c.on) { if (c.lock && !c.no && c.touch && c.t && ok && performance.now() - c.t0 >= MENU) { eat(); ui.toolMenu(c.t, c.t.dataset.id); } return; } cancelAnimationFrame(c.rf); c.g.remove(); c.t.classList.remove('lift'); R.classList.remove('moving'); B.sorting = false;
     if (!c.mv) { if (ok && performance.now() - c.t0 >= MENU) { eat(); ui.toolMenu(c.t, c.t.dataset.id); } return; }
     eat(); if (!ok) c.was.forEach((e) => box().append(e)); const l = order(), old = S.layout; if (l.join() === old.join()) return ui.toolChanged();
     const set = (x) => { S.layout = x; ui.app.saveSet(); ui.toolChanged(); }; set(l); ui.toast('ツールを並べ替えました', '元に戻す', () => set(old));
   };
   R.addEventListener('pointerdown', (e) => {
-    cancelAnimationFrame(glide); const t = e.target.closest('.in>[data-id]'), touch = e.pointerType !== 'mouse'; if (e.button || d || !e.isPrimary || !(t || (touch && e.target.closest('.in')))) return; d = { t, x: e.clientX, y: e.clientY, p: [e.clientX, e.clientY], id: e.pointerId, touch, wait: 0, t0: performance.now(), long: long() };
-    if (touch && t) d.tm = setTimeout(() => { if (d && !d.on && !d.roll) lift(); }, HOLD);
+    cancelAnimationFrame(glide); const t = e.target.closest('.in>[data-id]'), touch = e.pointerType !== 'mouse'; if (e.button || d || !e.isPrimary || !(t || (touch && e.target.closest('.in')))) return; d = { t, x: e.clientX, y: e.clientY, p: [e.clientX, e.clientY], id: e.pointerId, touch, wait: 0, t0: performance.now(), long: long(), lock: !!S.railLock };
+    if (touch && t && !d.lock) d.tm = setTimeout(() => { if (d && !d.on && !d.roll) lift(); }, HOLD);
   });
   addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return; const q = d.p, far = Math.hypot(e.clientX - d.x, e.clientY - d.y), i = hz() ? 0 : 1; d.p = [e.clientX, e.clientY];
     if (d.roll) { const n = performance.now(), m = d.p[i] - q[i]; by(-m); d.v = d.v * .6 + m / Math.max(1, n - d.at) * 16 * .4; d.at = n; return; }
-    if (!d.mv) {
-      if (far < (d.touch ? 16 : 7)) { if (d.on) pos(); return; } if (!d.on) { clearTimeout(d.tm); const a = Math.abs([e.clientX - d.x, e.clientY - d.y][i]), b = Math.abs([e.clientX - d.x, e.clientY - d.y][1 - i]); if (!d.t || (d.touch && d.long && a > b)) { d.roll = true; d.v = 0; d.at = performance.now(); return; } lift(); } go();
+    if (d.no) return; if (!d.mv) {
+      if (far < (d.touch ? 16 : 7)) { if (d.on) pos(); return; } if (!d.on) { clearTimeout(d.tm); const a = Math.abs([e.clientX - d.x, e.clientY - d.y][i]), b = Math.abs([e.clientX - d.x, e.clientY - d.y][1 - i]); if (d.lock && d.t && !(d.touch && d.long && a > b)) { d.no = true; ui.toast('ツールの並びは固定中です', '並びの固定をやめる', () => B.lock(false)); return; } if (!d.t || (d.touch && d.long && a > b)) { d.roll = true; d.v = 0; d.at = performance.now(); return; } lift(); } go();
     }
     pos();
   });

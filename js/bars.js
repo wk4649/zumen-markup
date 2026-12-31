@@ -16,7 +16,12 @@ export class Bars {
     this.grips(); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); this.float('mean'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
     $('#rail').addEventListener('contextmenu', (e) => { e.preventDefault(); const b = e.target.closest('[data-id]'); if (b && !this.moved) this.ui.toolMenu(b, b.dataset.id); else this.customize(); });
   }
-  grips() { this.gripR?.remove(); this.gripB?.remove(); this.gripR = this.grip('ツールバーを移動', 'rail'); this.gripB = this.grip('設定バーを移動', 'bar'); }
+  lock(v = !this.ui.set.railLock) { // ピン: ツールバーの中の並べ替えを止める
+    this.ui.set.railLock = v; this.ui.app.saveSet(); this.ui.closePopups(); this.ui.toolChanged(); this.ui.toast(v ? 'ツールの並びを固定しました。ドラッグしても動きません' : '並びの固定をやめました。ドラッグで並べ替えられます');
+  }
+  lockName() { return this.ui.set.railLock ? '並びの固定をやめる' : 'ツールの並びを固定'; }
+  lockUp() { const b = this.pinR, v = !!this.ui.set.railLock; if (b.previousSibling !== this.gripR) this.gripR.after(b); b.title = tr(this.lockName()); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); }
+  grips() { this.gripR?.remove(); this.gripB?.remove(); this.pinR?.remove(); this.pinR = this.ui.kit.btn('pin', 'ツールの並びを固定', () => this.lock(), { className: 'rpin' }); this.gripR = this.grip('ツールバーを移動', 'rail'); this.gripB = this.grip('設定バーを移動', 'bar'); }
   apply() { // 設定 → 画面配置
     const E = $('#editor'), c = this.cfg, R = $('#rail'); E.dataset.rail = c.rail; R.classList.toggle('hz', c.rail === 'top' || c.rail === 'bottom' || (c.rail === 'float' && !c.rv)); E.dataset.size = this.ui.set.size; E.classList.toggle('wrap', !!c.wrap); E.classList.toggle('min', !!this.ui.set.barMin); this.place();
   }

@@ -31,8 +31,8 @@ export function swapDialog(ui, id) {
   return ui.dialog('どのツールに置き換えますか', [el('p', {}, raw(`${tr('今のツール')}: ${tr(ui.item(id).label)}`)), box], [['やめる', '']]);
 }
 export function toolMenu(ui, b, id) {
-  const { el, btnT } = ui.kit, L = ui.set.layout, f = FAV(id) && find(ui, id), k = id !== 'sep' && kindOf(ui, id), go = (fn) => () => { ui.closePopups(); fn(); }, i = L.indexOf(id), mv = (d) => go(() => { [L[i], L[i + d]] = [L[i + d], L[i]]; end(ui); }), g = id.startsWith('g:');
+  const { el, btnT } = ui.kit, L = ui.set.layout, f = FAV(id) && find(ui, id), k = id !== 'sep' && kindOf(ui, id), go = (fn) => () => { ui.closePopups(); fn(); }, i = L.indexOf(id), mv = (d) => go(() => { [L[i], L[i + d]] = [L[i + d], L[i]]; end(ui); }), g = id.startsWith('g:'), S1 = !!ui.set.railLock;
   ui.pop(b, [el('b', { className: 'tmn' }, ui.item(id).label), btnT('replace', '置き換える', go(() => swapDialog(ui, id))), ...(k ? [btnT('copy', g ? raw(tr(`${tr(ui.toolName(k.t))} を複製`)) : '複製', go(() => dupTool(ui, id)))] : []), btnT('trash', '削除', go(() => delTool(ui, id))), el('hr'),
-    ...(k && ui.inkOf(k.t) ? [btnT('pin', '色・太さの窓を出す', go(() => { if (f) ui.useFav(f); else { ui.toBase(k.t); ui.app.pick(k.t); } ui.tset.open(); }))] : []),
-    ...(f ? [btnT('edit', '名前を付ける', go(async () => { const n = await ui.ask('お気に入りの名前', f.name || '', '例: 赤の細線'); if (n != null) { f.name = n.trim(); end(ui); } }))] : []), btnT('left', '前へ移動', mv(-1), { disabled: i < 1 }), btnT('right', '後へ移動', mv(1), { disabled: i >= L.length - 1 }), btnT('settings', 'ツールの並び替え、編集', go(() => ui.bars.customize()))]);
+    ...(k && ui.inkOf(k.t) ? [btnT('swatch', '色・太さの窓を出す', go(() => { if (f) ui.useFav(f); else { ui.toBase(k.t); ui.app.pick(k.t); } ui.tset.open(); }))] : []),
+    ...(f ? [btnT('edit', '名前を付ける', go(async () => { const n = await ui.ask('お気に入りの名前', f.name || '', '例: 赤の細線'); if (n != null) { f.name = n.trim(); end(ui); } }))] : []), btnT('left', '前へ移動', mv(-1), { disabled: i < 1 || S1 }), btnT('right', '後へ移動', mv(1), { disabled: i >= L.length - 1 || S1 }), btnT('pin', ui.bars.lockName(), () => ui.bars.lock(), { className: S1 ? 'on' : '' }), btnT('settings', 'ツールの並び替え、編集', go(() => ui.bars.customize()))]);
 }

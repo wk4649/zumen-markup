@@ -113,7 +113,7 @@ export class UI {
   }
   toolChanged() {
     if (this.was !== this.t.tool) { if (this.was) this.closePopups(); if (this.hint && this.hint !== this.t.tool) { $('#toast').hidden = true; this.hint = null; } this.was = this.t.tool; } // 前のツールの一覧・案内を残さない
-    const t = this.t.tool, rail = $('#rail'), box = rail.querySelector('.in') || rail.appendChild(this.railBox()), keep = [box.scrollLeft, box.scrollTop]; for (const g in GROUPS) if (GROUPS[g].includes(t) && !this.solo(t)) this.last[g] = t; if (!this.bars.gripR.isConnected) rail.prepend(this.bars.gripR);
+    const t = this.t.tool, rail = $('#rail'), box = rail.querySelector('.in') || rail.appendChild(this.railBox()), keep = [box.scrollLeft, box.scrollTop]; for (const g in GROUPS) if (GROUPS[g].includes(t) && !this.solo(t)) this.last[g] = t; if (!this.bars.gripR.isConnected) rail.prepend(this.bars.gripR); this.bars.lockUp();
     this.set.layout = this.set.layout.filter((id) => this.item(id)); for (const k of Object.keys(this.set.base || {})) if (!this.favOn(k)) this.toBase(k); if (!this.bars.sorting) box.replaceChildren(...this.set.layout.map((id) => { const b = this.railItem(id); if (b && id !== 'sep') { b.dataset.id = id; b.dataset.pop = 1; if (b.classList.contains('on') && this.tset?.can() && id === this.tset.id()) { b.classList.add('cfg'); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(this.tset.on)); b.title += tr(' ▼設定'); } } return b; }).filter(Boolean));
     legend(this);
     [box.scrollLeft, box.scrollTop] = keep; if (this.lt !== t) { this.lt = t; box.querySelector('.on:not(.fav)')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } this.bar(); this.seg(); this.bars.place();

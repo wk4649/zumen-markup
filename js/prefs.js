@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { raw, tr, lang } from './i18n.js';
 const $ = (s) => document.querySelector(s), up = (h) => String(h || '').toLowerCase();
-export const PDEF = { means: { on: true, pdf: 'first', l: [{ c: '#e02020', t: '修正' }, { c: '#1557d6', t: '確認済み' }] }, words: ['寸法確認', '納まり確認', '部材確認', '溶接確認', 'ボルト確認', '修正', '確認済み', '追加', '削除', '図面と不一致'], word: '寸法確認', fname: true, zoom: 1, lefty: false, remind: 30, warn: { on: false } };
+export const PDEF = { railLock: false, means: { on: true, pdf: 'first', l: [{ c: '#e02020', t: '修正' }, { c: '#1557d6', t: '確認済み' }] }, words: ['寸法確認', '納まり確認', '部材確認', '溶接確認', 'ボルト確認', '修正', '確認済み', '追加', '削除', '図面と不一致'], word: '寸法確認', fname: true, zoom: 1, lefty: false, remind: 30, warn: { on: false } };
 // 利用者が書いた言葉は訳さない。訳すのは、最初から入っている見本の言葉だけ(ベトナム語の画面で決めた一覧は、見本と同じ言葉でもそのまま)
 const DW = new Set(PDEF.words), DM = new Set(PDEF.means.l.map((x) => x.t));
 export const wordOf = (set, w) => (set.wordsOwn || !DW.has(w) ? w || '' : tr(w)), meanOf = (set, t) => (set.means.own || !DM.has(t) ? t || '' : tr(t));
