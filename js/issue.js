@@ -6,6 +6,7 @@ import { blankPage, dispSize } from './model.js';
 import { drawNo } from './drawno.js';
 import { collect, core } from './memolist.js';
 import { tr, raw, locale } from './i18n.js';
+import { warnDialog } from './warn.js';
 export const KINDS = { ink: '手書き', hl: '蛍光ペン', line: '線・矢印', shape: '図形・雲', star: '星印', text: '文字', note: '付箋・音声', stamp: 'スタンプ・画像', measure: '計測', tmark: '文字マーク', link: 'リンク' };
 // 星印: 「星」の図形、ペンで描いた星(一筆の五芒星・星の輪かく)、★☆の文字やスタンプ
 export function isStar(a) {
@@ -60,14 +61,14 @@ export async function listPages(items, info, ref, crop, o = {}) { // 番号・�
     for (const [j, it] of items.slice(g * ROWS, g * ROWS + ROWS).entries()) {
       const y = top + j * rowH, r = 11, cx = (X[0] + X[1]) / 2; for (let i = 0; i < 5; i++) A.push(box(X[i], y, X[i + 1] - X[i], rowH));
       A.push(...badge(pg, [cx * k, (y + rowH / 2) * k], it.n, r * k)); const id = S.uid(); assets[id] = await crop(it.p, it.g.b); A.push({ id: S.uid(), type: 'image', x: (X[2] + 3) * k, y: (y + 3) * k, w: 186 * k, h: 92 * k, asset: id, op: 1 });
-      const pn = String(it.p.no + 1 + total), dn = it.p.dn || ''; if (hasNo) A.push(T(X[1] + 1, y + 28, X[2] - X[1] - 2, dn || '-', Math.max(5, Math.min(12.5, 51 / Math.max(.1, S.textW(dn || '-', 1)))), { align: 'center', bold: true }), T(X[1] + 1, y + 50, X[2] - X[1] - 2, tr(`${pn}ページ`), 8.5, { align: 'center', color: '#5a6778' })); else A.push(T(X[1] + 1, y + 34, X[2] - X[1] - 2, pn, 13, { align: 'center' })); let s = words(it.g.l, it.p.mmpp), t = T(X[3] + 3, y + 4, X[4] - X[3] - 6, s); while (t.h > (rowH - 8) * k && s.length > 4) { s = s.slice(0, Math.floor(s.length * .9)); t = T(X[3] + 3, y + 4, X[4] - X[3] - 6, s + '…'); } const bare = o.memo && !it.g.l.some((a) => (a.memo || a.text || '').trim()); if (bare) { const c = S.uid(); assets[c] = await crop(it.p, core(it.p, it.g), .05); A.push({ id: S.uid(), type: 'image', x: (X[3] + 3) * k, y: (y + 3) * k, w: 186 * k, h: 92 * k, asset: c, op: 1 }); } else A.push(t);
+      const pn = String(it.p.no + 1 + total + (o.shift || 0)), dn = it.p.dn || ''; if (hasNo) A.push(T(X[1] + 1, y + 28, X[2] - X[1] - 2, dn || '-', Math.max(5, Math.min(12.5, 51 / Math.max(.1, S.textW(dn || '-', 1)))), { align: 'center', bold: true }), T(X[1] + 1, y + 50, X[2] - X[1] - 2, tr(`${pn}ページ`), 8.5, { align: 'center', color: '#5a6778' })); else A.push(T(X[1] + 1, y + 34, X[2] - X[1] - 2, pn, 13, { align: 'center' })); let s = words(it.g.l, it.p.mmpp), t = T(X[3] + 3, y + 4, X[4] - X[3] - 6, s); while (t.h > (rowH - 8) * k && s.length > 4) { s = s.slice(0, Math.floor(s.length * .9)); t = T(X[3] + 3, y + 4, X[4] - X[3] - 6, s + '…'); } const bare = o.memo && !it.g.l.some((a) => (a.memo || a.text || '').trim()); if (bare) { const c = S.uid(); assets[c] = await crop(it.p, core(it.p, it.g), .05); A.push({ id: S.uid(), type: 'image', x: (X[3] + 3) * k, y: (y + 3) * k, w: 186 * k, h: 92 * k, asset: c, op: 1 }); } else A.push(t);
       A.push(box(X[4] + 9, y + rowH / 2 - 7.5, 15, 15, { color: ink, width: 1.1 * k }), ...(it.g.done ? [{ id: S.uid(), type: 'polyline', pts: [[X[4] + 11.5, y + rowH / 2], [X[4] + 15, y + rowH / 2 + 4.5], [X[4] + 22, y + rowH / 2 - 5]].map((q) => q.map((v) => v * k)), color: '#0a8a3a', width: 2 * k, op: 1 }] : []), { id: S.uid(), type: 'link', x: X[0] * k, y: y * k, w: (X[3] - X[0]) * k, h: rowH * k, width: 1, op: 1, color: '#1557d6', to: it.p.id, plain: true });
     }
     pages.push({ ...pg, annots: A, burn: true, ...(g ? {} : { mark: tr('修正箇所一覧') }) });
   }
   return { pages, assets };
 }
-export async function makeIssue(app, o) { // → 書き出し用の文書
+export async function makeIssue(app, o, shift = 0) { // shift: この前に付くページの数 // → 書き出し用の文書
   const d = app.m.doc, v = app.v; let P = select(d.pages, o), assets = d.assets; if (!P.length) throw new Error('出力するページがありません');
   P = P.map((p, i) => ({ ...p, no: i })); if (o.list) {
     P = await Promise.all(P.map(async (p) => ({ ...p, dn: await drawNo(app, p) }))); const org = new Map(d.pages.map((p) => [p.id, p])), N = number(P, o.memo ? { groups: (p) => collect([org.get(p.id)], o.memo.colors).filter((x) => !x.skip && (o.memo.done || !x.done)).map((x) => ({ ...x.g, done: x.done })) } : {}); P = N.pages; if (N.items.length) {
@@ -75,7 +76,7 @@ export async function makeIssue(app, o) { // → 書き出し用の文書
       const byId = new Map(P.map((p) => [p.id, p])), crop = async (q, b, min = .16) => { // 箇所のまわりを横長(2:1)に切り抜く
         const p = byId.get(q.id), [W, H] = dispSize(p), R = 186 / 92; let w = Math.max((b[2] - b[0]) * 1.5, (b[3] - b[1]) * 1.5 * R, Math.max(W, H) * min), h; if (w > W) w = W; h = w / R; if (h > H) { h = H; w = h * R; } const x = w > W ? (W - w) / 2 : G.clamp((b[0] + b[2]) / 2 - w / 2, 0, W - w), y = G.clamp((b[1] + b[3]) / 2 - h / 2, 0, H - h), c = await app.crop(p, 560 / w, x, y, w, h), u = c.toDataURL('image/jpeg', .8); c.width = c.height = 0; return u; };
       const info = `${d.name}\n${tr('作成')} ${new Date().toLocaleDateString(locale())}${app.set.author ? '  ' + app.set.author : ''}  ${tr(`修正箇所 ${N.items.length}か所`)}`;
-      const L = await listPages(N.items, info, P[0], crop, o); P = [...L.pages, ...P]; assets = { ...assets, ...L.assets };
+      const L = await listPages(N.items, info, P[0], crop, { ...o, shift }); P = [...L.pages, ...P]; assets = { ...assets, ...L.assets };
     }
   }
   return { ...d, pages: P, assets };
@@ -84,7 +85,7 @@ export async function makeIssue(app, o) { // → 書き出し用の文書
 export const spans = (L) => { const o = []; for (const n of L) { const q = o.at(-1); if (q && q[1] === n) q[1]++; else o.push([n + 1, n + 1]); } return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(','); }; // ページの番号(0から) → 1-3,5
 export async function issueDialog(app, names, nums) {
   const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, T = tally(all), hasCk = all.some((p) => p.annots.some((a) => a.type === 'check')), full = () => ({ colors: new Set(T.colors.map((x) => x[0])), kinds: new Set(T.kinds.map((x) => x[0])) }), last = app.set.issue;
-  const o = { ...full(), pages: 'all', checks: true, list: last?.list ?? true, dim: !!last?.dim, flat: last?.flat ?? true, foreign: true }, base = new Map(); let at = null, tk = 0;
+  const o = { ...full(), pages: 'all', checks: true, list: last?.list ?? true, dim: !!last?.dim, flat: last?.flat ?? true, foreign: true, warn: !!app.set.warn?.on }, base = new Map(); let at = null, tk = 0;
   const cnt = el('b', { role: 'status' }), pv = el('div', { className: 'pv' }), pn = el('span'), range = el('input', { className: 'field', placeholder: '例: 1-3,5', 'aria-label': 'ページ範囲', oninput: () => upd() }), cC = el('div', { className: 'chips' }), cK = el('div', { className: 'chips' }), cP = el('div', { className: 'chips' }), note = el('p', { className: 'hint' });
   const stars = all.filter((p) => p.annots.some((a) => target(a) && isStar(a))).length; let mode = nums ? 'range' : 'all'; if (nums) range.value = spans(nums); const chosen = () => { o.pages = mode === 'range' ? new Set(ui.parseRange(range.value, all.length)) : mode; return select(all, o); };
   const chip = (set, k, kids, label) => el('button', { type: 'button', className: set.has(k) ? 'on' : '', 'aria-pressed': set.has(k), 'aria-label': label, onclick: () => { set.has(k) ? set.delete(k) : set.add(k); draw(); } }, ...kids);
@@ -105,6 +106,6 @@ export async function issueDialog(app, names, nums) {
   const go = (d) => { upd.free = true; at = (at || 0) + d; upd(); }, ck = (k, l) => el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: o[k], onchange: (e) => { o[k] = e.target.checked; upd(); } }), l), form = el('div', { className: 'chips' }), df = () => form.replaceChildren(...[[true, '動かせない形(出図用)'], [false, 'あとで編集できる形']].map(([v, l]) => el('button', { type: 'button', className: o.flat === v ? 'on' : '', onclick: () => { o.flat = v; df(); upd(); } }, l))); df();
   const prev = last?.colors ? el('button', { type: 'button', className: 'txt', onclick: () => { o.colors = new Set(last.colors.filter((c) => T.colors.some((x) => x[0] === c))); o.kinds = new Set(T.kinds.map((x) => x[0]).filter((k) => !last.off.includes(k))); draw(); } }, '前回と同じ条件にする') : null;
   draw(); const r = await ui.dialog('条件を選んで出図', [el('div', { className: 'iss' }, el('div', { className: 'ph' }, cnt, el('div', {}, btn('left', '前のページ', () => go(-1)), pn, btn('right', '次のページ', () => go(1)))), pv,
-    prev, el('h3', {}, '色', qC), cC, el('h3', {}, '種類', qK), cK, el('h3', {}, 'ページ'), cP, range, el('h3', {}, '直す人に分かりやすくする'), ck('list', '修正箇所に番号を付け、先頭に一覧を付ける'), ck('dim', '図面を薄くして、書き込みを目立たせる'), ...(hasCk ? [ck('checks', 'チェックリストも付ける')] : []), ...(app.m.doc.foreign ? [ck('foreign', '他ソフトで付けた注釈も残す')] : []), el('h3', {}, 'PDFの形'), form, note)], [['やめる', null], ['PDFを作る', () => (chosen().length ? 'ok' : (ui.toast('出力するページがありません'), false)), 'primary']]);
+    prev, el('h3', {}, '色', qC), cC, el('h3', {}, '種類', qK), cK, el('h3', {}, 'ページ'), cP, range, el('h3', {}, '直す人に分かりやすくする'), ck('list', '修正箇所に番号を付け、先頭に一覧を付ける'), ck('dim', '図面を薄くして、書き込みを目立たせる'), ck('warn', '注意書きを先頭のページに出す'), el('button', { type: 'button', className: 'txt', onclick: async (e) => { if (await warnDialog(app, names, true)) { o.warn = true; e.target.previousElementSibling.querySelector('input').checked = true; } } }, '注意書きのデザインと載せる物を決める…'), ...(hasCk ? [ck('checks', 'チェックリストも付ける')] : []), ...(app.m.doc.foreign ? [ck('foreign', '他ソフトで付けた注釈も残す')] : []), el('h3', {}, 'PDFの形'), form, note)], [['やめる', null], ['PDFを作る', () => (chosen().length ? 'ok' : (ui.toast('出力するページがありません'), false)), 'primary']]);
   if (r !== 'ok') return null; chosen(); app.set.issue = { colors: [...o.colors], off: T.kinds.map((x) => x[0]).filter((k) => !o.kinds.has(k)), list: o.list, dim: o.dim, flat: o.flat }; app.saveSet(); return o;
 }

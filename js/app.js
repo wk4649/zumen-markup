@@ -13,6 +13,7 @@ import { replaceDialog } from './replace.js';
 import { room } from './room.js';
 import { dueOf, remind, startRemind } from './remind.js';
 import { withMeans } from './meanpdf.js';
+import { plan as warnPlan, withWarn, warnDialog } from './warn.js';
 import { Model, blankPage, dispSize, pageMatrix } from './model.js';
 import { Viewer } from './viewer.js';
 import { Tools } from './tools.js';
@@ -122,10 +123,10 @@ class App {
   autosave() { const d = this.m.doc; d.due = dueOf(d) || Date.now(); d.clean = false; this.pending = true; clearTimeout(this.as); this.as = setTimeout(() => this.flush(), 700); }
   flush(force) { clearTimeout(this.as); const d = this.m.doc; if (!d || (!this.pending && !force)) return Promise.resolve(); this.pending = false; const rec = { ...d, view: { z: this.v.v.z, p: this.v.current() } }; return (this.saving = (this.saving || Promise.resolve()).then(async () => { try { await DB.putDoc(rec); } catch (e) { if (e.name === 'DataCloneError') { rec.handle = null; await DB.putDoc(rec); } else throw e; } if (this.m.doc === d && (force || !d.thumb)) { const c = await this.v.thumb(d.pages.find((p) => p.src && !p.annots.some((a) => a.type === 'check')) || d.pages[0], 320).catch(() => null); if (c && this.m.doc === d) { d.thumb = c.toDataURL('image/jpeg', .7); await DB.putDoc({ ...rec, thumb: d.thumb }); } } }).catch((e) => { console.error(e); this.pending = true; this.ui.toast('端末内に保存できません。PDFとして保存してください', '保存', () => this.save()); })); }
   // ---- 書き出し ----
-  async build({ pages, flat, issue, print, all } = {}) {
+  async build({ pages, flat, issue, print, all, warn } = {}) {
     this.t.endPoly(); this.t.closeEditor(); const has = (l) => l.some((p) => p.annots.some((a) => a.redact)), ids = pages?.map((p) => p.id);
     if (has(pages || this.m.pages)) { if (!await this.ui.confirm('墨消しを確定します', '黒く塗った範囲の下にある図面・文字を完全に消します。該当ページは画像に置き換わるため、そのページの文字検索はできなくなります。\nこの端末の中には元の図面が残ります。渡すときは、ここで作るPDFを使ってください。', '確定して作成', true)) { const e = new Error('中止しました'); e.name = 'AbortError'; throw e; } await this.redact(); }
-    await this.ui.busy('PDFを作成しています'); try { const d = issue ? await makeIssue(this, issue) : all ? this.co.merged() : this.m.doc; const fl = issue ? issue.flat : flat, D = await withMeans(this, ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d, fl); return await IO.exportPdf(D, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, { ...(issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}), burnForeign: print }); } finally { this.ui.busy(''); } }
+    await this.ui.busy('PDFを作成しています'); try { const cut = (d) => (ids ? { ...d, pages: d.pages.filter((p) => ids.includes(p.id)) } : d), M = all ? this.co.merged() : this.m.doc, W = warnPlan(this, { issue, warn }, cut(M).pages), d = issue ? await makeIssue(this, issue, W?.n) : M, fl = issue ? issue.flat : flat, D = await withWarn(this, await withMeans(this, cut(d), fl), W, !fl && !issue); return await IO.exportPdf(D, (s) => DB.getFile(s), this.set.author, issue ? issue.flat : flat, { ...(issue ? { dim: issue.dim, dropForeign: !issue.foreign } : {}), burnForeign: print }); } finally { this.ui.busy(''); } }
   // 墨消し: ページを画像化し、黒塗りの下を実際に消す
   async redact() {
     try {
@@ -185,6 +186,7 @@ class App {
   pickup() { return pickDialog(this); }
   serial(nums) { return serialDialog(this, nums); }
   async issue(nums) { const o = await issueDialog(this, COLOR_NAMES, nums); if (o) await this.shareDialog({ issue: o }); }
+  async warn() { if (await warnDialog(this, COLOR_NAMES) === 'make') await this.shareDialog({ warn: true, flat: true, tail: tr('_注意書き付き') }); }
   async memoList() { const o = await memoDialog(this, COLOR_NAMES); if (o) await this.shareDialog({ issue: o }); }
   async crop(p, s, x0, y0, w, h, V = this.v) { // ページの一部(表示座標)を書き込みごと画像にする
     let c; if (p.src) c = await V.renderTo(p, s, x0, y0, w, h); else { c = document.createElement('canvas'); c.width = w * s; c.height = h * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }

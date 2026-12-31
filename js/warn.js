@@ -1,0 +1,93 @@
+// 注意書きのページ: 図面に書いた文字・付箋などを集め、目立つ形の一覧にして、出力するPDFの先頭に付ける。元の文書は変えない
+import * as S from './shapes.js';
+import * as G from './geom.js';
+import { blankPage, dispSize } from './model.js';
+import { colorOf, colorName, groups, select } from './issue.js';
+import { drawNo } from './drawno.js';
+import { tr, raw } from './i18n.js';
+export const LOOKS = { // 見本のデザイン
+  red: ['赤で強調', { hc: '#d01818', ht: '#ffffff', mark: 'tri', frame: 'rect', fc: '#d01818', fw: 1.5, fill: '#ffecec', tc: '' }],
+  yellow: ['黄色の警告', { hc: '#ffd12e', ht: '#111111', mark: 'tri', frame: 'round', fc: '#111111', fw: 1.5, fill: '#fff3b0', tc: '#111111' }],
+  blue: ['青で番号', { hc: '#1557d6', ht: '#ffffff', mark: 'num', frame: 'round', fc: '#1557d6', fw: 1, fill: '#eaf1ff', tc: '#111111' }],
+  cloud: ['雲で囲む', { hc: '#ffffff', ht: '#d01818', mark: 'num', frame: 'cloud', fc: '#d01818', fw: 1, fill: '', tc: '#d01818' }],
+  plain: ['シンプル', { hc: '#ffffff', ht: '#111111', mark: 'num', frame: 'none', fc: '#111111', fw: .5, fill: '', tc: '#111111' }],
+};
+export const WDEF = { on: false, title: '', kinds: ['text'], off: [], size: 16, bold: true, pic: true, where: true, ...LOOKS.red[1] };
+const pale = (c) => [.299, .587, .114].reduce((s, k, i) => s + k * parseInt(c.slice(1 + i * 2, 3 + i * 2), 16), 0) > 165; // 付箋の黄色など、紙の上で読みにくい色
+const KIND = { text: '文字・付箋', stamp: 'スタンプ', ink: '手書き(絵で載せる)' }, MARKS = { tri: '注意の印', num: '番号', star: '星', none: 'なし' }, FR = { rect: '四角', round: '角丸', dbl: '二重の四角', cloud: '雲', none: '枠なし' }, INK = '#1c2736', HEX = /^#[0-9a-f]{6}$/i;
+export function look(set) { // 受け取った設定が壊れていても描けるように整える
+  const w = { ...WDEF, ...(set.warn && typeof set.warn === 'object' ? set.warn : {}) }, n = (v, a, b, d) => (Number.isFinite(+v) ? G.clamp(+v, a, b) : d); for (const k of ['kinds', 'off']) if (!Array.isArray(w[k])) w[k] = [...WDEF[k]]; for (const k of ['hc', 'ht', 'fc']) if (!HEX.test(w[k])) w[k] = WDEF[k]; for (const k of ['fill', 'tc']) if (!HEX.test(w[k])) w[k] = '';
+  if (!Object.hasOwn(MARKS, w.mark)) w.mark = 'tri'; if (!Object.hasOwn(FR, w.frame)) w.frame = 'rect'; w.size = n(w.size, 9, 28, 16); w.fw = n(w.fw, .3, 4, 1); w.title = String(w.title || '').slice(0, 40); return w;
+}
+const body = (a) => (a.type === 'text' || a.type === 'note' ? a.text : a.type === 'stamp' ? a.text || a.lines?.join(' ') : '') || '', kindIs = (a) => (a.type === 'stamp' ? 'stamp' : a.type === 'ink' && !a.hl && !(a.memo || '').trim() ? 'ink' : (a.type === 'text' || a.type === 'note' ? body(a) : a.memo || '').trim() ? 'text' : '');
+// 載せられる書き込みを集める。並びはページの順、表示の上から下
+export function collect(pages) {
+  const out = []; pages.forEach((p, no) => {
+    if (p.burn || p.lg === 'page') return; const M = G.rotMat(p.rot, p.w, p.h), L = p.annots.filter((a) => a.type !== 'check' && !a.sn && !a.redact && !a.cut && !a.lg && kindIs(a)), own = [], by = new Map(), box = (l) => l.map((a) => G.bboxOf(G.corners(S.shape(a, p.mmpp).box).map((q) => G.apply(M, q)))).reduce(G.boxUnion);
+    for (const a of L) { if (kindIs(a) === 'ink') continue; const g = a.gid && by.get(a.gid); if (g) { g.l.push(a); continue; } const x = { l: [a] }; if (a.gid) by.set(a.gid, x); own.push(x); }
+    for (const x of own) { const w = x.l.find((a) => kindIs(a) === 'text') || x.l[0]; x.k = kindIs(w); x.a = w; x.b = box(x.l); x.t = [...new Set(x.l.flatMap((a) => [body(a), a.memo || '']).map((t) => t.trim()).filter(Boolean))].join('\n'); }
+    const inks = L.filter((a) => kindIs(a) === 'ink' && !(a.gid && by.has(a.gid))); if (inks.length) for (const g of groups({ ...p, annots: inks })) own.push({ l: g.l, k: 'ink', a: g.l[0], b: g.b, t: '' });
+    const band = dispSize(p)[1] / 40; own.filter((x) => x.t || x.k === 'ink').sort((a, b) => Math.floor(a.b[1] / band) - Math.floor(b.b[1] / band) || a.b[0] - b.b[0]).forEach((x) => out.push({ id: x.a.id, ids: x.l.map((a) => a.id), pid: p.id, p, no, k: x.k, t: x.t, b: x.b, c: colorOf(x.a), skip: x.l.some((a) => a.nw) }));
+  }); return out;
+}
+export const chosen = (L, w) => L.filter((x) => !x.skip && w.kinds.includes(x.k) && !w.off.includes(x.c));
+// ---- ページを組む ---- o: { ref:大きさを合わせるページ, no(x):ページ番号, dn(x):図面番号, pic(x):画像の名前 }
+export function lay(items, w, o) {
+  const [rw, rh] = dispSize(o.ref), H = Math.max(841.89, Math.min(rw, rh)), k = H / 841.89, PW = 841.89 / Math.SQRT2, m = 34, W = PW - m * 2, foot = 841.89 - 34, pages = [], z = w.size, title = w.title.trim() || tr('注意事項'); let A, y;
+  const T = (x, yy, ww, text, size, q = {}) => S.fitText({ id: S.uid(), type: 'text', x, y: yy, w: ww, h: 10, text, size, color: INK, op: 1, ...q }), rect = (x, yy, ww, h, q) => ({ id: S.uid(), type: 'rect', x, y: yy, w: ww, h, color: INK, width: 1, op: 1, ...q });
+  const tri = (cx, cy, r) => [{ id: S.uid(), type: 'polygon', pts: [[cx, cy - r], [cx + r * 1.08, cy + r * .84], [cx - r * 1.08, cy + r * .84]], color: '#111111', fill: '#ffd12e', fop: 1, width: r * .16, op: 1 }, { ...T(cx - r, cy - r * .62, r * 2, '!', r * 1.15, { bold: true, align: 'center', color: '#111111' }) }];
+  const star = (cx, cy, r, c) => [{ id: S.uid(), type: 'polygon', pts: Array.from({ length: 10 }, (_, i) => { const q = -Math.PI / 2 + i * Math.PI / 5, s = i % 2 ? r * .42 : r; return [cx + s * Math.cos(q), cy + s * Math.sin(q)]; }), color: c, fill: c, fop: 1, width: .5, op: 1 }];
+  const num = (cx, cy, r, n, c) => { const t = String(n), s = r * (t.length > 2 ? .8 : 1.15); return [{ id: S.uid(), type: 'ellipse', x: cx - r, y: cy - r, w: r * 2, h: r * 2, color: c, fill: c, fop: 1, width: .5, op: 1 }, T(cx - r * 1.4, cy - s * S.LH / 2 - S.PAD, r * 2.8, t, s, { bold: true, align: 'center', color: '#ffffff' })]; };
+  const frame = (yy, h) => { const lw = Math.max(.4, w.fw * 1.4); if (w.frame === 'none') return [...(w.fill ? [rect(m, yy, W, h, { color: w.fill, fill: w.fill, fop: 1, width: .2 })] : []), rect(m, yy + h - .3, W, .3, { color: w.fc, width: lw * .6 })]; if (w.frame === 'rect' || w.frame === 'cloud') return [rect(m, yy, W, h, { color: w.fc, width: lw, ...(w.fill ? { fill: w.fill, fop: 1 } : {}), ...(w.frame === 'cloud' ? { cloud: true, cs: .8 } : {}) })]; return [{ id: S.uid(), type: 'stamp', x: m, y: yy, w: W, h, text: '', size: lw / .112, fw: 1, frame: w.frame, color: w.fc, fc: w.fc, ...(w.fill ? { fill: w.fill, fop: 1 } : {}), op: 1 }]; };
+  const open = () => { let s = 24, h; A = []; while (s > 10 && S.textW(title, s) > W - 130) s *= .94; h = s * 1.9; A.push(rect(m, 30, W, h, { color: w.hc === '#ffffff' ? w.ht : w.hc, fill: w.hc, fop: 1, width: 1.2 })); let x = m + 12; if (w.mark === 'tri') { A.push(...tri(x + s * .62, 30 + h / 2, s * .62)); x += s * 1.5; } A.push(T(x, 30 + (h - s * S.LH) / 2 - S.PAD, W - (x - m) - 80, title, s, { bold: true, color: w.ht })); pages.push(A); y = 30 + h + 14; };
+  const mk = w.mark === 'none' ? 0 : z * 2.3, pad = 9 + (w.frame === 'dbl' ? 5 : w.frame === 'cloud' ? 4 : 0), gap = w.frame === 'none' ? 4 : 11 + (w.frame === 'cloud' ? 8 : 0), pw = 168, ph = 84; open(); const top = y;
+  items.forEach((x, i) => {
+    const pic = w.pic || x.k === 'ink' ? o.pic(x) : null, tw = W - pad * 2 - mk - (pic ? pw + 10 : 0), tx = m + pad + mk, dn = o.dn(x), meta = w.where ? tr(`${o.no(x)}ページ`) + (dn ? '   ' + tr('図面番号') + ' ' + dn : '') : '', tc = w.tc || (x.c !== 'none' && x.k !== 'ink' && !pale(x.c) ? x.c : INK), mt = meta ? T(tx, 0, tw, meta, Math.max(8.5, z * .66), { color: '#4a5768' }) : null;
+    let s = x.t || tr('手書きのメモ'), t = T(tx, 0, tw, s, z, { bold: !!w.bold, color: tc }); const max = foot - top - pad * 2 - (mt?.h || 0); if (t.h > max) { while (t.h > max && s.length > 4) { s = s.slice(0, Math.floor(s.length * .92)); t = T(tx, 0, tw, s + '…', z, { bold: !!w.bold, color: tc }); } }
+    const inner = t.h + (mt?.h || 0), h = Math.max(inner, pic ? ph : 0, mk ? z * 1.9 : 0) + pad * 2; if (y + h > foot && y > top) open(); const y0 = y + (h - inner) / 2, cy = y + h / 2, cx = m + pad + mk / 2 - 3;
+    A.push(...frame(y, h), ...(w.mark === 'tri' ? tri(cx, cy, z * .85) : w.mark === 'star' ? star(cx, cy, z * .9, w.fc) : w.mark === 'num' ? num(cx, cy, z * .88, i + 1, w.fc) : []), { ...t, y: y0 }); if (mt) A.push({ ...mt, y: y0 + t.h });
+    if (pic) A.push({ id: S.uid(), type: 'image', x: m + W - pad - pw, y: cy - ph / 2, w: pw, h: ph, asset: pic, op: 1 }, rect(m + W - pad - pw, cy - ph / 2, pw, ph, { color: '#9aa5b3', width: .7 }));
+    A.push({ id: S.uid(), type: 'link', x: m, y, w: W, h, width: 1, op: 1, color: '#1557d6', to: x.pid, plain: true }); y += h + gap;
+  });
+  const n = pages.length; return pages.map((l, i) => { if (n > 1) l.push(T(m + W - 74, 34, 68, `${i + 1}/${n}`, 11, { align: 'right', color: w.ht })); const q = blankPage(H / Math.SQRT2, H); return { ...q, annots: l.map((a) => big(a, k)), burn: true, ...(i ? {} : { mark: title }) }; });
+}
+const big = (a, k) => { if (k === 1) return a; const o = { ...a }; for (const f of ['x', 'y', 'w', 'h', 'size', 'width']) if (o[f] != null) o[f] *= k; if (o.cloud) o.cs *= k; if (o.pts) o.pts = o.pts.map((q) => q.map((v) => v * k)); return o.type === 'text' ? S.fitText(o) : o; };
+async function cut(app, x, p = x.p) { // 書いた所のまわりを横長(2:1)に切り抜く
+  const [W, H] = dispSize(p), b = x.b; let w = Math.min(W, Math.max((b[2] - b[0]) * 1.4, (b[3] - b[1]) * 2.8, Math.max(W, H) * .14)), h = w / 2; if (h > H) { h = H; w = Math.min(W, h * 2); } const X = G.clamp((b[0] + b[2] - w) / 2, 0, W - w), Y = G.clamp((b[1] + b[3] - h) / 2, 0, H - h), c = await app.crop(p, 560 / w, X, Y, w, h);
+  if (Math.abs(c.width - c.height * 2) < 4) return c; const o = document.createElement('canvas'); o.width = 560; o.height = 280; const g = o.getContext('2d'), s = Math.min(560 / c.width, 280 / c.height); g.fillStyle = '#fff'; g.fillRect(0, 0, 560, 280); g.drawImage(c, (560 - c.width * s) / 2, (280 - c.height * s) / 2, c.width * s, c.height * s); return o; // 細長いページは余白を足す
+}
+const wantOn = (app, o) => (o.warn ?? o.issue?.warn ?? (o.issue?.memo ? false : !!app.set.warn?.on));
+export function plan(app, o, pages) { // 出力の前に、載せる物を決める → { L, w, n:ページ数 } / null
+  if (!wantOn(app, o)) return null; const w = look(app.set), L = chosen(collect(o.issue ? select(pages, o.issue) : pages), w); if (!L.length) return null; return { L, w, n: lay(L, w, { ref: pages[0], no: () => 888, dn: () => '', pic: () => 'x' }).length };
+}
+export async function withWarn(app, d, P, keep) { // 出力する文書の先頭に付ける。keep: 後で編集できる形なら、開き直したときに外す印を付ける
+  if (!P) return d; const at = new Map(d.pages.map((p, i) => [p.id, i])), L = P.L.filter((x) => at.has(x.pid)), dn = new Map(), assets = {}, id = new Map(); if (!L.length) return d; if (P.w.where) for (const p of new Set(L.map((x) => x.p))) dn.set(p.id, await drawNo(app, p));
+  const need = L.filter((x) => P.w.pic || x.k === 'ink'), im = [...new Set(need.flatMap((x) => x.p.annots.filter((a) => a.type === 'image').map((a) => a.asset)))]; for (let i = 0; i < 40 && im.some((x) => !app.v.image(x)); i++) await new Promise((r) => setTimeout(r, 50));
+  for (const x of need) { const c = await cut(app, x), n = S.uid(); assets[n] = c.toDataURL('image/jpeg', .8); c.width = c.height = 0; id.set(x, n); }
+  const mk = (n) => lay(L, P.w, { ref: d.pages[at.get(L[0].pid)], no: (x) => at.get(x.pid) + 1 + n, dn: (x) => dn.get(x.pid), pic: (x) => id.get(x) }); let q = mk(P.n); if (q.length !== P.n) q = mk(q.length); return { ...d, pages: [...q.map((p) => (keep ? { ...p, lg: 'page' } : p)), ...d.pages], assets: { ...d.assets, ...assets } };
+}
+// ---- 画面 ---- pick: 出図の画面から開いたとき(デザインだけ決めて戻る) → 'make'(PDFを作る) / 'ok' / null
+const TC = [['#d01818', '赤'], ['#1557d6', '青'], ['#0a8a3a', '緑'], ['#f07800', '橙'], ['#7a35c9', '紫'], ['#ffd12e', '黄'], ['#111111', '黒'], ['#ffffff', '白']], BG = [['', 'なし'], ['#fff3b0', '黄'], ['#ffecec', '赤'], ['#eaf1ff', '青'], ['#e0f6e5', '緑'], ['#ffffff', '白']];
+export async function warnDialog(app, names, pick) {
+  const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, w = structuredClone(look(app.set)), L = collect(all), was = new Set(L.filter((x) => x.skip).map((x) => x.id)), cv = el('canvas', { 'aria-label': '見本' }), box = el('div', { className: 'slk iss wn' }), cnt = el('b', { role: 'status' }), pn = el('span'), pics = new Map(), dn = new Map(); let at = 0, tk = 0, alive = true;
+  if (!L.length) { ui.toast(app.m.doc.foreign ? '注意書きがありません。ほかのアプリの書き込みは、先に直せるようにすると載せられます' : '注意書きが見つかりませんでした。先に図面へ文字や付箋を書いてください'); return null; } if (!chosen(L.map((x) => ({ ...x, skip: false })), w).length) { w.kinds = [...new Set(L.map((x) => x.k))]; w.off = []; }
+  const paint = async () => {
+    const id = ++tk, X = chosen(L, w); cnt.textContent = tr(`注意書き ${X.length}件`); if (!X.length) { cv.width = 420; cv.height = 594; pn.textContent = ''; return; }
+    const draw = () => { const n = lay(X, w, { ref: all[0], no: () => 1, dn: () => '', pic: () => 'x' }).length, P = lay(X, w, { ref: all[0], no: (x) => x.no + 1 + n, dn: (x) => dn.get(x.pid) || '', pic: (x) => x.id }); at = G.clamp(at, 0, P.length - 1); pn.textContent = `${at + 1} / ${P.length}`; const p = P[at], s = 840 / p.w, g = cv.getContext('2d'); cv.width = 840; cv.height = Math.round(p.h * s); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.setTransform(s, 0, 0, s, 0, 0); for (const a of p.annots) if (a.type !== 'link') S.paint(g, S.shape(a, 0).prims, (i) => pics.get(i)); return new Set(p.annots.map((a) => a.asset || a.to)); };
+    const on = draw(); let ch = false; for (const x of X) { if (id !== tk || !alive) return; if (w.where && on.has(x.pid) && !dn.has(x.pid)) { dn.set(x.pid, await drawNo(app, x.p)); ch = true; } if (on.has(x.id) && !pics.has(x.id)) { pics.set(x.id, await cut(app, x).catch(() => null)); ch = true; } } if (ch && id === tk && alive) draw();
+  };
+  const set = (k, v, live) => { w[k] = v; if (live) paint(); else build(); }, chips = (l, on, f) => el('div', { className: 'chips' }, ...l.map(([k, ...kids]) => el('button', { type: 'button', className: on(k) ? 'on' : '', 'aria-pressed': String(on(k)), onclick: () => f(k) }, ...kids)));
+  const colors = (name, k, list) => { const c = w[k] || '', known = list.some((x) => x[0] === c), i = el('input', { type: 'color', value: c || '#ffffff', 'aria-label': raw(tr(name) + ' ' + tr('ほかの色')), oninput: () => set(k, i.value, true), onchange: () => set(k, i.value) }); return el('div', { className: 'bx', role: 'group', 'aria-label': name }, el('span', { className: 'cap' }, name), ...list.map(([h, n]) => el('button', { type: 'button', className: 'sw' + (c === h ? ' on' : '') + (h ? '' : ' none'), title: n, 'aria-label': n, 'aria-pressed': String(c === h), onclick: () => set(k, h) }, el('i', h ? { style: `background:${h}!important` } : {}))), el('span', { className: 'cust sw' + (known ? '' : ' on'), title: 'ほかの色' }, el('i', known ? {} : { style: `background:${c}!important` }), i)); };
+  const range = (name, k, min, max, step) => { const o = el('b', {}, raw(String(w[k]))), i = el('input', { type: 'range', min, max, step, value: w[k], 'aria-label': name, oninput: () => { o.textContent = i.value; set(k, +i.value, true); } }); return el('label', { className: 'slr' }, el('span', {}, name), i, o); }, ck = (k, l) => el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: !!w[k], onchange: (e) => set(k, e.target.checked, true) }), l), tog = (l, k) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]);
+  const list = el('div', { className: 'wl' }), same = (v) => Object.entries(v).every(([k, x]) => w[k] === x), title = el('input', { className: 'field', value: w.title, maxLength: 40, placeholder: '注意事項', 'aria-label': '見出しの文字', oninput: () => set('title', title.value, true) }), on = el('input', { type: 'checkbox', checked: !!w.on, onchange: () => { w.on = on.checked; } });
+  const build = () => {
+    const kn = Object.keys(KIND).filter((k) => L.some((x) => x.k === k)), cs = [...new Set(L.map((x) => x.c))], cur = L.filter((x) => w.kinds.includes(x.k) && !w.off.includes(x.c)); box.wasTop = box.scrollTop;
+    list.replaceChildren(...cur.map((x) => el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: !x.skip, onchange: (e) => { x.skip = !e.target.checked; paint(); } }), x.c === 'none' ? null : el('i', { className: 'swc', style: `background:${x.c}` }), el('span', {}, raw((x.t || tr('手書きのメモ')).replace(/\n/g, ' '))), el('small', {}, `${x.no + 1}ページ`))));
+    box.replaceChildren(el('h3', {}, 'デザインの見本'), chips(Object.entries(LOOKS).map(([k, v]) => [k, el('i', { className: 'swc', style: `background:${v[1].fill || '#fff'};border-color:${v[1].fc}` }), v[0]]), (k) => same(LOOKS[k][1]), (k) => { Object.assign(w, LOOKS[k][1]); build(); }), el('h3', {}, '見出し'), title, colors('見出しの背景', 'hc', TC), colors('見出しの文字の色', 'ht', TC),
+      el('h3', {}, '注意書き'), range('文字の大きさ', 'size', 9, 28, 1), ck('bold', '太字にする'), colors('文字の色', 'tc', [['', '図面と同じ色'], ...TC]), el('h3', {}, '枠'), chips(Object.entries(FR), (k) => w.frame === k, (k) => set('frame', k)), colors('枠の色', 'fc', TC), range('枠の太さ', 'fw', .3, 4, .1), colors('背景の色', 'fill', BG), el('h3', {}, '左に付ける印'), chips(Object.entries(MARKS), (k) => w.mark === k, (k) => set('mark', k)), el('h3', {}, '一緒に載せる物'), ck('pic', '書いた場所の画像'), ck('where', 'ページと図面番号'),
+      el('h3', {}, '載せる注意書き'), kn.length > 1 || kn[0] !== 'text' ? chips(kn.map((k) => [k, raw(`${tr(KIND[k])} ${L.filter((x) => x.k === k).length}`)]), (k) => w.kinds.includes(k), (k) => set('kinds', tog(w.kinds, k))) : null, cs.length > 1 ? chips(cs.map((c) => [c, c === 'none' ? null : el('i', { className: 'swc', style: `background:${c}` }), raw(c === 'none' ? tr('色なし(画像)') : colorName(c, names))]), (c) => !w.off.includes(c), (c) => set('off', tog(w.off, c))) : null, list); box.scrollTop = box.wasTop; paint();
+  }; build();
+  const save = () => { app.set.warn = w; app.saveSet(); const ch = new Map(L.filter((x) => x.skip !== was.has(x.id)).flatMap((x) => x.ids.map((i) => [i, x.skip]))); if (ch.size) app.m.commit(all.map((p) => (p.annots.some((a) => ch.has(a.id)) ? { ...p, annots: p.annots.map((a) => { if (!ch.has(a.id)) return a; const { nw, ...r } = a; return ch.get(a.id) ? { ...r, nw: true } : r; }) } : p))); };
+  const go = () => (chosen(L, w).length ? 'make' : (ui.toast('載せる注意書きを選んでください'), false)), r = await ui.dialog('注意書きを先頭のページに出す', [el('div', { className: 'wp' }, el('div', { className: 'ph' }, cnt, el('div', {}, btn('left', '前のページ', () => { at--; paint(); }), pn, btn('right', '次のページ', () => { at++; paint(); }))), cv), box, el('label', { className: 'ck' }, on, '保存・印刷・出図のたびに、いつも付ける')], pick ? [['やめる', null], ['決定', 'ok', 'primary']] : [['やめる', null], ['設定だけ保存', 'ok'], ['PDFを作る', go, 'primary']]);
+  alive = false; if (r) { save(); if (r === 'ok' && !pick) ui.toast(w.on ? 'これからは、いつも先頭に付きます' : '設定を保存しました'); } return r;
+}
