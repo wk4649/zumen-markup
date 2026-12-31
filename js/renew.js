@@ -10,7 +10,10 @@ export async function renew(app) {
   try { const r = await navigator.serviceWorker?.getRegistration(); if (r) { await r.update(); const w = r.installing || r.waiting; if (w) { await ui.busy('新しい版を取り込んでいます'); await settle(w); } } } catch (e) { console.warn(e); return stop('更新できませんでした。ネットのつながりを確かめて、もう一度押してください'); }
   if (m.doc) await app.flush(true); box.set(JSON.stringify({ id: m.doc?.id, page: m.doc && m.pages[app.v.current()]?.id, v: NEWS[0].v })); location.reload();
 }
+export async function restart(app, note) { // 設定を入れ替えたあと: 書き込みを保存して読み直し、同じ所に戻る
+  const { m } = app; app.t.closeEditor(); if (m.doc) await app.flush(true); box.set(JSON.stringify({ id: m.doc?.id, page: m.doc && m.pages[app.v.current()]?.id, n: note })); location.reload();
+}
 export async function comeBack(app) { // 読み直したあと
   let b = null; try { b = JSON.parse(box.get()); } catch { /* 壊れた控え */ } box.del(); if (!b) return;
-  if (b.id && !app.m.doc) await app.openStored(b.id, b.page); if (b.v === NEWS[0].v) app.ui.toast(`最新の版です(版 ${NEWS[0].v})`);
+  if (b.id && !app.m.doc) await app.openStored(b.id, b.page); if (b.n) app.ui.toast(b.n); else if (b.v === NEWS[0].v) app.ui.toast(`最新の版です(版 ${NEWS[0].v})`);
 }
