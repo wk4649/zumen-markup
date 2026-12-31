@@ -69,7 +69,7 @@ class App {
   migrate(saved) { // 以前の版の設定を引き継ぐ
     const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets);
     if (!s.adds) { s.adds = 1; if (saved && !s.layout.includes('refer')) { const i = s.layout.indexOf('g:measure'); s.layout.splice(i < 0 ? s.layout.length : i, 0, 'refer'); } }
-    if (s.adds < 2) { s.adds = 2; if (saved && !s.layout.includes('chara')) { const i = s.layout.indexOf('stamp'); s.layout.splice(i < 0 ? s.layout.length : i + 1, 0, 'chara'); } }
+    if (s.adds < 3) { s.adds = 3; const i = s.layout.indexOf('chara'); if (i >= 0) s.layout.splice(i, 1, ...(s.layout.includes('stamp') ? [] : ['stamp'])); } // キャラクターは「スタンプ」の中へ
   }
   design() { return lookDialog(this); }
   shareSet() { return setShare(this); }
@@ -215,7 +215,7 @@ class App {
   // ---- 操作 ----
   undo() { this.t.closeEditor(); if (this.t.poly) { this.t.poly.pts.pop(); if (!this.t.poly.pts.length) { this.t.poly = null; this.ui.polyBar(false); } this.t.overlay(); return; } this.m.undo(); this.ui.status(); }
   redo() { this.m.redo(); this.ui.status(); }
-  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.openPanel('lib'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (this.t.slide && this.set.mvTip < 5) { this.set.mvTip++; this.saveSet(); this.ui.toast('今は「移動」です。書くときは「書く」を押します', '書く', () => this.t.write(true)); this.ui.hint = t; } if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); this.ui.hint = t; } }
+  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.libPanel('stamp'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (this.t.slide && this.set.mvTip < 5) { this.set.mvTip++; this.saveSet(); this.ui.toast('今は「移動」です。書くときは「書く」を押します', '書く', () => this.t.write(true)); this.ui.hint = t; } if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); this.ui.hint = t; } }
   setScale(p, mmpp, all) { this.m.commit(this.m.pages.map((q) => (all || q.id === p.id ? { ...q, mmpp } : q))); this.ui.toast(`縮尺を ${this.ui.ratio(mmpp)} にしました`); this.ui.bar(); }
   async pickImage() { const f = await this.choose($('#img')); if (f) this.addImage(f); }
   async addImage(file) {
@@ -223,7 +223,7 @@ class App {
       const p = this.m.pages[this.v.current()], z = this.v.v.z, s = Math.min(this.v.W * .45 / z / c.width, this.v.H * .45 / z / c.height, p.w * .8 / c.width); this.t.insert([{ type: 'image', id: 'x', x: 0, y: 0, w: c.width * s, h: c.height * s, width: 1, op: 1, angle: 0, asset: id }]);
     } catch { this.ui.toast('この画像は読み込めませんでした'); }
   }
-  async addLib(list) { const name = await this.ui.ask('登録する名前', list[0].text?.slice(0, 20) || tr(S.LABEL[list[0].type])); if (name == null) return; const assets = {}; for (const a of list) if (a.asset) assets[a.asset] = this.m.doc.assets[a.asset]; await this.pushLib({ kind: 'item', name: name || tr('書き込み'), annots: list, assets }); this.ui.toast('登録しました', '開く', () => this.ui.openPanel('lib')); }
+  async addLib(list) { const name = await this.ui.ask('登録する名前', list[0].text?.slice(0, 20) || tr(S.LABEL[list[0].type])); if (name == null) return; const assets = {}; for (const a of list) if (a.asset) assets[a.asset] = this.m.doc.assets[a.asset]; await this.pushLib({ kind: 'item', name: name || tr('書き込み'), annots: list, assets }); this.ui.toast('登録しました', '開く', () => this.ui.libPanel('sign')); }
   async pushLib(x) { this.lib.push({ id: S.uid(), ...x }); await DB.kvSet('library', this.lib); this.ui.panel(); }
   async delLib(x) { if (!await this.ui.confirm('登録から削除', `「${x.name}」を登録から削除します。図面に置いた分は残ります。`, '削除する', true)) return; this.lib = this.lib.filter((y) => y !== x); await DB.kvSet('library', this.lib); this.ui.panel(true); }
   useLib(x) { const map = {}; for (const i in x.assets) { map[i] = S.uid(); this.m.doc.assets[map[i]] = x.assets[i]; } this.t.insert(x.annots.map((a) => (a.asset ? { ...a, asset: map[a.asset] } : a))); }
