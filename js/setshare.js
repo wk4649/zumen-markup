@@ -29,6 +29,7 @@ export function groups(j) { const has = new Set(Object.keys(j.set).filter((k) =>
 export async function apply(app, j, on) {
   const now = app.set, n = structuredClone(now), take = (g) => on.includes(g); clearTimeout(app.sst);
   for (const [k, v] of Object.entries(j.set)) { if (SKIP.has(k) || !/^[a-zA-Z]{1,24}$/.test(k) || !take(groupOf(k)) || (now[k] != null && kind(now[k]) !== kind(v))) continue; const x = FIT[k] ? kind(v) === (/^(styles|means|ui)$/.test(k) ? 'object' : 'array') && FIT[k](v, now) : v; if (x !== false || v === false) n[k] = x; }
+  if (take('tool') && obj(j.set.stamp) && !obj(j.set.styles?.stamp?.s)) n.styles = { ...n.styles, stamp: { op: 1, s: j.set.stamp, l: obj(j.set.stst) ? j.set.stst : {} } }; // 1.85までのファイル
   if (take('tool')) { n.base = {}; n.adds = Array.isArray(j.set.layout) ? +j.set.adds || 0 : now.adds; } // 古い版の並びには、足りないツールを起動時に足す
   const files = obj(j.files) ? j.files : {}, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (take('check') && Array.isArray(j.set.checks)) { const add = n.checks.filter((c) => !c.file || str(files[c.file])); for (const c of add) if (c.file) await DB.putFile(c.file, bin(files[c.file])); n.checks = join(now.checks, add, (a, b) => a.id === b.id || (!a.file && !b.file && a.name === b.name && a.items === b.items)); n.viList = now.viList || n.viList; }

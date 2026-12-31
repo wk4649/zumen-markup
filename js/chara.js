@@ -24,6 +24,7 @@ async function draw(s, px) { // 絵と言葉を、高さ px の画像に
   }
   return c;
 }
+export async function face(s) { if (!isEm(s.ch)) { await load(); if (!ART[s.ch]) return null; } return draw({ ch: s.ch, w: '' }, 96); } // ボタンに出す小さい絵(言葉なし)
 const key = (s) => `ch-${s.ch}-${hash(word(s).t)}`;
 export const ready = (s) => (isEm(s.ch) || ART?.[s.ch] ? made.get(key(s)) : null);
 export async function make(s) { if (!isEm(s.ch)) { await load(); if (!ART[s.ch]) return null; } const id = key(s); if (!made.has(id)) { const c = await draw(s, 620), url = c.toDataURL('image/png'), im = new Image(); im.src = url; await im.decode?.().catch(() => {}); made.set(id, { id, url, im, r: c.width / c.height }); if (made.size > 40) made.delete(made.keys().next().value); } return made.get(id); }
@@ -31,7 +32,7 @@ export const SIZE = 160, sizeOf = (s) => (isEm(s?.ch) ? 84 : SIZE); // はじめ
 export const annot = (s, m, p, q, look, angle) => { const h = (look.size || sizeOf(s)) * Math.max(.6, Math.min(p.w, p.h) / 842), w = h * m.r; return { id: S.uid(), type: 'image', x: q[0] - w / 2, y: q[1] - h / 2, w, h, width: 1, op: look.op ?? 1, angle, asset: m.id, ...(isEm(s.ch) ? { em: s.ch } : {}) }; };
 const same = (a, b) => a?.ch === b?.ch && a?.w === b?.w && (a?.t || '') === (b?.t || '');
 export function use(ui, s) { // これから押すキャラクターにする
-  const set = ui.set; set.stamp = s; if (!isEm(s.ch)) set.chs = [s, ...(set.chs || []).filter((x) => !same(x, s))].slice(0, 6); ui.app.saveSet(); ui.t.use('stamp'); if (ui.tab === 'lib' && !document.querySelector('#panel').hidden) { if (ui.small()) ui.closePanel(); else ui.panel(true); }
+  const set = ui.set; ui.setStamp(s); if (!isEm(s.ch)) set.chs = [s, ...(set.chs || []).filter((x) => !same(x, s))].slice(0, 6); ui.app.saveSet(); ui.t.use('stamp'); if (ui.tab === 'lib' && !document.querySelector('#panel').hidden) { if (ui.small()) ui.closePanel(); else ui.panel(true); }
   make(s).then(() => ui.t.overlay()); if (ui.t.slide) ui.toast('「書く」にしてから、置きたい所を押します', '書く', () => ui.t.write(true)); else ui.toast('置きたい所を押すと、そこに入ります');
 }
 const label = (s) => { if (isEm(s.ch)) return emWord(s.ch, lang() === 'vi'); const a = ART[s.ch], t = word(s).t; return `${lang() === 'vi' ? a.v : a.n}${t ? ' ' + t : ''}`; };

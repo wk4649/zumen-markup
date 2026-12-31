@@ -1,4 +1,5 @@
 // 起動・ファイルの開閉・保存・ページ操作
+import { linkStamp } from './stampface.js';
 import { Desk } from './desk.js';
 import * as H from './history.js';
 import { Side } from './split.js';
@@ -67,7 +68,7 @@ class App {
     document.documentElement.dataset.ready = 1;
   }
   migrate(saved) { // 以前の版の設定を引き継ぐ
-    const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets);
+    const s = this.set; linkStamp(s); for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets);
     if (!s.adds) { s.adds = 1; if (saved && !s.layout.includes('refer')) { const i = s.layout.indexOf('g:measure'); s.layout.splice(i < 0 ? s.layout.length : i, 0, 'refer'); } }
     if (s.adds < 3) { s.adds = 3; const i = s.layout.indexOf('chara'); if (i >= 0) s.layout.splice(i, 1, ...(s.layout.includes('stamp') ? [] : ['stamp'])); } // キャラクターは「スタンプ」の中へ
   }
