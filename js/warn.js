@@ -2,7 +2,7 @@
 import * as S from './shapes.js';
 import * as G from './geom.js';
 import { blankPage, dispSize } from './model.js';
-import { colorOf, colorName, groups, select } from './issue.js';
+import { colorOf, colorName, groups, select, isStar } from './issue.js';
 import { drawNo } from './drawno.js';
 import { tr, raw } from './i18n.js';
 export const LOOKS = { // 見本のデザイン
@@ -12,25 +12,41 @@ export const LOOKS = { // 見本のデザイン
   cloud: ['雲で囲む', { hc: '#ffffff', ht: '#d01818', mark: 'num', frame: 'cloud', fc: '#d01818', fw: 1, fill: '', tc: '#d01818' }],
   plain: ['シンプル', { hc: '#ffffff', ht: '#111111', mark: 'num', frame: 'none', fc: '#111111', fw: .5, fill: '', tc: '#111111' }],
 };
-export const WDEF = { on: false, title: '', kinds: ['text'], off: [], size: 16, bold: true, pic: true, where: true, ...LOOKS.red[1] };
+export const WDEF = { on: false, title: '', kinds: ['text'], off: [], mode: 'all', by: ['word', 'mark'], rc: [], all: false, size: 16, bold: true, pic: true, where: true, ...LOOKS.red[1] };
 const pale = (c) => [.299, .587, .114].reduce((s, k, i) => s + k * parseInt(c.slice(1 + i * 2, 3 + i * 2), 16), 0) > 165; // 付箋の黄色など、紙の上で読みにくい色
+const WORDS = '注意、禁止、危険、厳守、必ず、重要、要確認', wordsDef = () => (tr(WORDS) === WORDS ? WORDS : tr(WORDS) + ', ' + WORDS); // ベトナム語の画面でも、図面の日本語を探す
+// 注意書きと判定する条件 → 合った訳(一覧に出す)。合わなければ ''
+const flat = (s) => String(s).normalize('NFKC').toLowerCase().replace(/\s+/g, ' '), split = (s) => flat(s).split(/[、,;\n]/).map((x) => x.trim()).filter(Boolean);
+export const RULES = {
+  word: ['言葉が入っている', (x, w) => { const t = flat(x.t), t1 = t.replace(/ /g, ''); return split(w.words).find((k) => t.includes(k) || t1.includes(k)) || ''; }],
+  mark: ['「！」「⚠」が付いている', (x) => (/[!！‼⁉❗❕⚠]/.test(x.t) ? '！' : '')],
+  star: ['「★」「※」が付いている(すぐ横の星の図形も)', (x) => (/[★☆⭐※]/.exec(x.t)?.[0] || (x.star ? '★' : ''))],
+  box: ['枠や雲で囲んである', (x) => (x.box ? tr('囲み') : '')],
+  color: ['選んだ色で書いてある', (x, w) => (w.rc.includes(x.c) ? tr('色') : '')],
+};
+export function why(x, w) { // 自動の判定。{ on:載せるか, t:合った訳 }
+  if (w.mode !== 'rule') return { on: !w.off.includes(x.c), t: '' }; const l = Object.keys(RULES).filter((k) => w.by.includes(k)).map((k) => RULES[k][1](x, w)); return { on: l.length > 0 && (w.all ? l.every(Boolean) : l.some(Boolean)), t: l.filter(Boolean).join('・') };
+}
 const KIND = { text: '文字・付箋', stamp: 'スタンプ', ink: '手書き(絵で載せる)' }, MARKS = { tri: '注意の印', num: '番号', star: '星', none: 'なし' }, FR = { rect: '四角', round: '角丸', dbl: '二重の四角', cloud: '雲', none: '枠なし' }, INK = '#1c2736', HEX = /^#[0-9a-f]{6}$/i;
 export function look(set) { // 受け取った設定が壊れていても描けるように整える
-  const w = { ...WDEF, ...(set.warn && typeof set.warn === 'object' ? set.warn : {}) }, n = (v, a, b, d) => (Number.isFinite(+v) ? G.clamp(+v, a, b) : d); for (const k of ['kinds', 'off']) if (!Array.isArray(w[k])) w[k] = [...WDEF[k]]; for (const k of ['hc', 'ht', 'fc']) if (!HEX.test(w[k])) w[k] = WDEF[k]; for (const k of ['fill', 'tc']) if (!HEX.test(w[k])) w[k] = '';
-  if (!Object.hasOwn(MARKS, w.mark)) w.mark = 'tri'; if (!Object.hasOwn(FR, w.frame)) w.frame = 'rect'; w.size = n(w.size, 9, 28, 16); w.fw = n(w.fw, .3, 4, 1); w.title = String(w.title || '').slice(0, 40); return w;
+  const w = { ...WDEF, ...(set.warn && typeof set.warn === 'object' ? set.warn : {}) }, n = (v, a, b, d) => (Number.isFinite(+v) ? G.clamp(+v, a, b) : d); for (const k of ['kinds', 'off', 'by', 'rc']) if (!Array.isArray(w[k])) w[k] = [...WDEF[k]]; for (const k of ['hc', 'ht', 'fc']) if (!HEX.test(w[k])) w[k] = WDEF[k]; for (const k of ['fill', 'tc']) if (!HEX.test(w[k])) w[k] = '';
+  if (!Object.hasOwn(MARKS, w.mark)) w.mark = 'tri'; if (!Object.hasOwn(FR, w.frame)) w.frame = 'rect'; w.size = n(w.size, 9, 28, 16); w.fw = n(w.fw, .3, 4, 1); w.title = String(w.title || '').slice(0, 40); w.mode = w.mode === 'rule' ? 'rule' : 'all'; w.words = typeof w.words === 'string' ? w.words.slice(0, 300) : wordsDef(); return w;
 }
 const body = (a) => (a.type === 'text' || a.type === 'note' ? a.text : a.type === 'stamp' ? a.text || a.lines?.join(' ') : '') || '', kindIs = (a) => (a.type === 'stamp' ? 'stamp' : a.type === 'ink' && !a.hl && !(a.memo || '').trim() ? 'ink' : (a.type === 'text' || a.type === 'note' ? body(a) : a.memo || '').trim() ? 'text' : '');
 // 載せられる書き込みを集める。並びはページの順、表示の上から下
-export function collect(pages) {
+export function collect(pages, org = pages) { // org: 囲みや星を探すページ(条件で書き込みを減らす前)
+  const src = new Map(org.map((p) => [p.id, p]));
   const out = []; pages.forEach((p, no) => {
     if (p.burn || p.lg === 'page') return; const M = G.rotMat(p.rot, p.w, p.h), L = p.annots.filter((a) => a.type !== 'check' && !a.sn && !a.redact && !a.cut && !a.lg && kindIs(a)), own = [], by = new Map(), box = (l) => l.map((a) => G.bboxOf(G.corners(S.shape(a, p.mmpp).box).map((q) => G.apply(M, q)))).reduce(G.boxUnion);
     for (const a of L) { if (kindIs(a) === 'ink') continue; const g = a.gid && by.get(a.gid); if (g) { g.l.push(a); continue; } const x = { l: [a] }; if (a.gid) by.set(a.gid, x); own.push(x); }
     for (const x of own) { const w = x.l.find((a) => kindIs(a) === 'text') || x.l[0]; x.k = kindIs(w); x.a = w; x.b = box(x.l); x.t = [...new Set(x.l.flatMap((a) => [body(a), a.memo || '']).map((t) => t.trim()).filter(Boolean))].join('\n'); }
     const inks = L.filter((a) => kindIs(a) === 'ink' && !(a.gid && by.has(a.gid))); if (inks.length) for (const g of groups({ ...p, annots: inks })) own.push({ l: g.l, k: 'ink', a: g.l[0], b: g.b, t: '' });
-    const band = dispSize(p)[1] / 40; own.filter((x) => x.t || x.k === 'ink').sort((a, b) => Math.floor(a.b[1] / band) - Math.floor(b.b[1] / band) || a.b[0] - b.b[0]).forEach((x) => out.push({ id: x.a.id, ids: x.l.map((a) => a.id), pid: p.id, p, no, k: x.k, t: x.t, b: x.b, c: colorOf(x.a), skip: x.l.some((a) => a.nw) }));
+    const O = (src.get(p.id) || p).annots.filter((a) => !a.redact && !a.lg), bx = (a) => box([a]), big = p.w * p.h * .3, ring = O.filter((a) => (a.type === 'rect' || a.type === 'ellipse' || a.type === 'polygon') && !isStar(a)).map((a) => [a.id, bx(a)]).filter(([, b]) => (b[2] - b[0]) * (b[3] - b[1]) < big), stars = O.filter((a) => a.pts && isStar(a)).map((a) => [a.id, bx(a)]), near = Math.min(p.w, p.h) * .02;
+    for (const x of own) { const b = x.b, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], me = new Set(x.l.map((a) => a.id)), e = near / 2; x.box = x.l.some((a) => a.border || (a.type !== 'text' && a.type !== 'note' && a.memo && ring.some(([i]) => i === a.id))) || ring.some(([i, r]) => (me.has(i) && x.l.length > 1) || (!me.has(i) && c[0] > r[0] && c[0] < r[2] && c[1] > r[1] && c[1] < r[3] && b[2] - b[0] < (r[2] - r[0]) + e * 2 && b[3] - b[1] < (r[3] - r[1]) + e * 2)); x.star = stars.some(([i, r]) => !me.has(i) && G.boxHit([b[0] - near, b[1] - near, b[2] + near, b[3] + near], r)); }
+    const band = dispSize(p)[1] / 40; own.filter((x) => x.t || x.k === 'ink').sort((a, b) => Math.floor(a.b[1] / band) - Math.floor(b.b[1] / band) || a.b[0] - b.b[0]).forEach((x) => out.push({ id: x.a.id, ids: x.l.map((a) => a.id), pid: p.id, p, no, k: x.k, t: x.t, b: x.b, c: colorOf(x.a), box: x.box, star: x.star, force: x.l.some((a) => a.nw) ? false : x.l.some((a) => a.yw) ? true : undefined }));
   }); return out;
 }
-export const chosen = (L, w) => L.filter((x) => !x.skip && w.kinds.includes(x.k) && !w.off.includes(x.c));
+export const chosen = (L, w) => L.filter((x) => w.kinds.includes(x.k) && (x.force ?? why(x, w).on)); // force: 1件ずつ選んだ・外した物は、条件より優先
 // ---- ページを組む ---- o: { ref:大きさを合わせるページ, no(x):ページ番号, dn(x):図面番号, pic(x):画像の名前 }
 export function lay(items, w, o) {
   const [rw, rh] = dispSize(o.ref), H = Math.max(841.89, Math.min(rw, rh)), k = H / 841.89, PW = 841.89 / Math.SQRT2, m = 34, W = PW - m * 2, foot = 841.89 - 34, pages = [], z = w.size, title = w.title.trim() || tr('注意事項'); let A, y;
@@ -58,7 +74,7 @@ async function cut(app, x, p = x.p) { // 書いた所のまわりを横長(2:1)�
 }
 const wantOn = (app, o) => (o.warn ?? o.issue?.warn ?? (o.issue?.memo ? false : !!app.set.warn?.on));
 export function plan(app, o, pages) { // 出力の前に、載せる物を決める → { L, w, n:ページ数 } / null
-  if (!wantOn(app, o)) return null; const w = look(app.set), L = chosen(collect(o.issue ? select(pages, o.issue) : pages), w); if (!L.length) return null; return { L, w, n: lay(L, w, { ref: pages[0], no: () => 888, dn: () => '', pic: () => 'x' }).length };
+  if (!wantOn(app, o)) return null; const w = look(app.set), L = chosen(collect(o.issue ? select(pages, o.issue) : pages, pages), w); if (!L.length) return null; return { L, w, n: lay(L, w, { ref: pages[0], no: () => 888, dn: () => '', pic: () => 'x' }).length };
 }
 export async function withWarn(app, d, P, keep) { // 出力する文書の先頭に付ける。keep: 後で編集できる形なら、開き直したときに外す印を付ける
   if (!P) return d; const at = new Map(d.pages.map((p, i) => [p.id, i])), L = P.L.filter((x) => at.has(x.pid)), dn = new Map(), assets = {}, id = new Map(); if (!L.length) return d; if (P.w.where) for (const p of new Set(L.map((x) => x.p))) dn.set(p.id, await drawNo(app, p));
@@ -69,8 +85,8 @@ export async function withWarn(app, d, P, keep) { // 出力する文書の先頭
 // ---- 画面 ---- pick: 出図の画面から開いたとき(デザインだけ決めて戻る) → 'make'(PDFを作る) / 'ok' / null
 const TC = [['#d01818', '赤'], ['#1557d6', '青'], ['#0a8a3a', '緑'], ['#f07800', '橙'], ['#7a35c9', '紫'], ['#ffd12e', '黄'], ['#111111', '黒'], ['#ffffff', '白']], BG = [['', 'なし'], ['#fff3b0', '黄'], ['#ffecec', '赤'], ['#eaf1ff', '青'], ['#e0f6e5', '緑'], ['#ffffff', '白']];
 export async function warnDialog(app, names, pick) {
-  const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, w = structuredClone(look(app.set)), L = collect(all), was = new Set(L.filter((x) => x.skip).map((x) => x.id)), cv = el('canvas', { 'aria-label': '見本' }), box = el('div', { className: 'slk iss wn' }), cnt = el('b', { role: 'status' }), pn = el('span'), pics = new Map(), dn = new Map(); let at = 0, tk = 0, alive = true;
-  if (!L.length) { ui.toast(app.m.doc.foreign ? '注意書きがありません。ほかのアプリの書き込みは、先に直せるようにすると載せられます' : '注意書きが見つかりませんでした。先に図面へ文字や付箋を書いてください'); return null; } if (!chosen(L.map((x) => ({ ...x, skip: false })), w).length) { w.kinds = [...new Set(L.map((x) => x.k))]; w.off = []; }
+  const ui = app.ui, { el, btn } = ui.kit, all = app.m.pages, w = structuredClone(look(app.set)), L = collect(all), was = new Map(L.map((x) => [x.id, x.force])), cv = el('canvas', { 'aria-label': '見本' }), box = el('div', { className: 'slk iss wn' }), cnt = el('b', { role: 'status' }), pn = el('span'), pics = new Map(), dn = new Map(); let at = 0, tk = 0, alive = true, tab = 'pick';
+  if (!L.length) { ui.toast(app.m.doc.foreign ? '注意書きがありません。ほかのアプリの書き込みは、先に直せるようにすると載せられます' : '注意書きが見つかりませんでした。先に図面へ文字や付箋を書いてください'); return null; } if (w.mode === 'all' && !chosen(L.map((x) => ({ ...x, force: undefined })), w).length) { w.kinds = [...new Set(L.map((x) => x.k))]; w.off = []; }
   const paint = async () => {
     const id = ++tk, X = chosen(L, w); cnt.textContent = tr(`注意書き ${X.length}件`); if (!X.length) { cv.width = 420; cv.height = 594; pn.textContent = ''; return; }
     const draw = () => { const n = lay(X, w, { ref: all[0], no: () => 1, dn: () => '', pic: () => 'x' }).length, P = lay(X, w, { ref: all[0], no: (x) => x.no + 1 + n, dn: (x) => dn.get(x.pid) || '', pic: (x) => x.id }); at = G.clamp(at, 0, P.length - 1); pn.textContent = `${at + 1} / ${P.length}`; const p = P[at], s = 840 / p.w, g = cv.getContext('2d'); cv.width = 840; cv.height = Math.round(p.h * s); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.setTransform(s, 0, 0, s, 0, 0); for (const a of p.annots) if (a.type !== 'link') S.paint(g, S.shape(a, 0).prims, (i) => pics.get(i)); return new Set(p.annots.map((a) => a.asset || a.to)); };
@@ -80,14 +96,20 @@ export async function warnDialog(app, names, pick) {
   const colors = (name, k, list) => { const c = w[k] || '', known = list.some((x) => x[0] === c), i = el('input', { type: 'color', value: c || '#ffffff', 'aria-label': raw(tr(name) + ' ' + tr('ほかの色')), oninput: () => set(k, i.value, true), onchange: () => set(k, i.value) }); return el('div', { className: 'bx', role: 'group', 'aria-label': name }, el('span', { className: 'cap' }, name), ...list.map(([h, n]) => el('button', { type: 'button', className: 'sw' + (c === h ? ' on' : '') + (h ? '' : ' none'), title: n, 'aria-label': n, 'aria-pressed': String(c === h), onclick: () => set(k, h) }, el('i', h ? { style: `background:${h}!important` } : {}))), el('span', { className: 'cust sw' + (known ? '' : ' on'), title: 'ほかの色' }, el('i', known ? {} : { style: `background:${c}!important` }), i)); };
   const range = (name, k, min, max, step) => { const o = el('b', {}, raw(String(w[k]))), i = el('input', { type: 'range', min, max, step, value: w[k], 'aria-label': name, oninput: () => { o.textContent = i.value; set(k, +i.value, true); } }); return el('label', { className: 'slr' }, el('span', {}, name), i, o); }, ck = (k, l) => el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: !!w[k], onchange: (e) => set(k, e.target.checked, true) }), l), tog = (l, k) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]);
   const list = el('div', { className: 'wl' }), same = (v) => Object.entries(v).every(([k, x]) => w[k] === x), title = el('input', { className: 'field', value: w.title, maxLength: 40, placeholder: '注意事項', 'aria-label': '見出しの文字', oninput: () => set('title', title.value, true) }), on = el('input', { type: 'checkbox', checked: !!w.on, onchange: () => { w.on = on.checked; } });
-  const build = () => {
-    const kn = Object.keys(KIND).filter((k) => L.some((x) => x.k === k)), cs = [...new Set(L.map((x) => x.c))], cur = L.filter((x) => w.kinds.includes(x.k) && !w.off.includes(x.c)); box.wasTop = box.scrollTop;
-    list.replaceChildren(...cur.map((x) => el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: !x.skip, onchange: (e) => { x.skip = !e.target.checked; paint(); } }), x.c === 'none' ? null : el('i', { className: 'swc', style: `background:${x.c}` }), el('span', {}, raw((x.t || tr('手書きのメモ')).replace(/\n/g, ' '))), el('small', {}, `${x.no + 1}ページ`))));
-    box.replaceChildren(el('h3', {}, 'デザインの見本'), chips(Object.entries(LOOKS).map(([k, v]) => [k, el('i', { className: 'swc', style: `background:${v[1].fill || '#fff'};border-color:${v[1].fc}` }), v[0]]), (k) => same(LOOKS[k][1]), (k) => { Object.assign(w, LOOKS[k][1]); build(); }), el('h3', {}, '見出し'), title, colors('見出しの背景', 'hc', TC), colors('見出しの文字の色', 'ht', TC),
-      el('h3', {}, '注意書き'), range('文字の大きさ', 'size', 9, 28, 1), ck('bold', '太字にする'), colors('文字の色', 'tc', [['', '図面と同じ色'], ...TC]), el('h3', {}, '枠'), chips(Object.entries(FR), (k) => w.frame === k, (k) => set('frame', k)), colors('枠の色', 'fc', TC), range('枠の太さ', 'fw', .3, 4, .1), colors('背景の色', 'fill', BG), el('h3', {}, '左に付ける印'), chips(Object.entries(MARKS), (k) => w.mark === k, (k) => set('mark', k)), el('h3', {}, '一緒に載せる物'), ck('pic', '書いた場所の画像'), ck('where', 'ページと図面番号'),
-      el('h3', {}, '載せる注意書き'), kn.length > 1 || kn[0] !== 'text' ? chips(kn.map((k) => [k, raw(`${tr(KIND[k])} ${L.filter((x) => x.k === k).length}`)]), (k) => w.kinds.includes(k), (k) => set('kinds', tog(w.kinds, k))) : null, cs.length > 1 ? chips(cs.map((c) => [c, c === 'none' ? null : el('i', { className: 'swc', style: `background:${c}` }), raw(c === 'none' ? tr('色なし(画像)') : colorName(c, names))]), (c) => !w.off.includes(c), (c) => set('off', tog(w.off, c))) : null, list); box.scrollTop = box.wasTop; paint();
+  const cur = () => L.filter((x) => w.kinds.includes(x.k)).map((x) => ({ x, y: why(x, w) })).sort((a, b) => b.y.on - a.y.on), words = el('input', { className: 'field', value: w.words, maxLength: 300, 'aria-label': '探す言葉', oninput: () => { w.words = words.value; rows(); paint(); } }), none = el('p', { className: 'hint' }, '条件に合う注意書きがありません。条件を変えるか、下の一覧で選んでください');
+  const rows = () => { none.hidden = w.mode !== 'rule' || cur().some((c) => c.y.on); list.replaceChildren(...cur().map(({ x, y }) => el('label', { className: 'ck' + (y.on || x.force ? '' : ' no') }, el('input', { type: 'checkbox', checked: x.force ?? y.on, onchange: (e) => { const v = e.target.checked; x.force = v === y.on ? undefined : v; paint(); } }), x.c === 'none' ? null : el('i', { className: 'swc', style: `background:${x.c}` }), el('span', {}, raw((x.t || tr('手書きのメモ')).replace(/\n/g, ' '))), y.t && y.on ? el('em', {}, raw(y.t)) : null, el('small', {}, `${x.no + 1}ページ`)))); };
+  const pickTab = () => {
+    const kn = Object.keys(KIND).filter((k) => L.some((x) => x.k === k)), cs = [...new Set(L.map((x) => x.c))], cc = (on, f) => chips(cs.map((c) => [c, c === 'none' ? null : el('i', { className: 'swc', style: `background:${c}` }), raw(c === 'none' ? tr('色なし(画像)') : colorName(c, names))]), on, f), rule = w.mode === 'rule';
+    return [el('h3', {}, '何を注意書きにするか'), chips([['all', '書いた物すべて'], ['rule', '条件に合う物だけ']], (k) => w.mode === k, (k) => { if (k === 'rule' && w.mode !== k && !w.kinds.includes('stamp')) w.kinds = [...w.kinds, 'stamp']; set('mode', k); }),
+      ...(rule ? [...Object.entries(RULES).flatMap(([k, [n]]) => [el('label', { className: 'ck' }, el('input', { type: 'checkbox', checked: w.by.includes(k), onchange: () => set('by', tog(w.by, k)) }), n), ...(k === 'word' && w.by.includes(k) ? [words, el('p', { className: 'hint' }, '「、」で区切って、いくつでも入れられます。')] : []), ...(k === 'color' && w.by.includes(k) ? [cc((c) => w.rc.includes(c), (c) => set('rc', tog(w.rc, c)))] : [])]), w.by.length > 1 ? chips([[false, 'どれか1つに合えば載せる'], [true, '全部に合う物だけ載せる']], (k) => w.all === k, (k) => set('all', k)) : null] : [cs.length > 1 ? el('h3', {}, '色') : null, cs.length > 1 ? cc((c) => !w.off.includes(c), (c) => set('off', tog(w.off, c))) : null]),
+      ...(kn.length > 1 || kn[0] !== 'text' ? [el('h3', {}, '種類'), chips(kn.map((k) => [k, raw(`${tr(KIND[k])} ${L.filter((x) => x.k === k).length}`)]), (k) => w.kinds.includes(k), (k) => set('kinds', tog(w.kinds, k)))] : []), el('h3', {}, '1件ずつ選ぶ'), none, list];
+  };
+  const lookTab = () => [el('h3', {}, 'デザインの見本'), chips(Object.entries(LOOKS).map(([k, v]) => [k, el('i', { className: 'swc', style: `background:${v[1].fill || '#fff'};border-color:${v[1].fc}` }), v[0]]), (k) => same(LOOKS[k][1]), (k) => { Object.assign(w, LOOKS[k][1]); build(); }), el('h3', {}, '見出し'), title, colors('見出しの背景', 'hc', TC), colors('見出しの文字の色', 'ht', TC),
+    el('h3', {}, '注意書き'), range('文字の大きさ', 'size', 9, 28, 1), ck('bold', '太字にする'), colors('文字の色', 'tc', [['', '図面と同じ色'], ...TC]), el('h3', {}, '枠'), chips(Object.entries(FR), (k) => w.frame === k, (k) => set('frame', k)), colors('枠の色', 'fc', TC), range('枠の太さ', 'fw', .3, 4, .1), colors('背景の色', 'fill', BG), el('h3', {}, '左に付ける印'), chips(Object.entries(MARKS), (k) => w.mark === k, (k) => set('mark', k)), el('h3', {}, '一緒に載せる物'), ck('pic', '書いた場所の画像'), ck('where', 'ページと図面番号')];
+  const build = (top) => {
+    const y = top ? 0 : box.scrollTop; rows(); box.replaceChildren(el('div', { className: 'wt', role: 'tablist' }, ...[['pick', '載せる物を選ぶ'], ['look', 'デザイン']].map(([k, n]) => el('button', { type: 'button', role: 'tab', className: tab === k ? 'on' : '', 'aria-selected': String(tab === k), onclick: () => { tab = k; build(true); } }, n))), ...(tab === 'pick' ? pickTab() : lookTab()).filter(Boolean)); box.scrollTop = y; paint();
   }; build();
-  const save = () => { app.set.warn = w; app.saveSet(); const ch = new Map(L.filter((x) => x.skip !== was.has(x.id)).flatMap((x) => x.ids.map((i) => [i, x.skip]))); if (ch.size) app.m.commit(all.map((p) => (p.annots.some((a) => ch.has(a.id)) ? { ...p, annots: p.annots.map((a) => { if (!ch.has(a.id)) return a; const { nw, ...r } = a; return ch.get(a.id) ? { ...r, nw: true } : r; }) } : p))); };
+  const save = () => { if (w.words === wordsDef()) delete w.words; app.set.warn = w; app.saveSet(); const ch = new Map(L.filter((x) => x.force !== was.get(x.id)).flatMap((x) => x.ids.map((i) => [i, x.force]))); if (ch.size) app.m.commit(all.map((p) => (p.annots.some((a) => ch.has(a.id)) ? { ...p, annots: p.annots.map((a) => { if (!ch.has(a.id)) return a; const { nw, yw, ...r } = a, v = ch.get(a.id); return v == null ? r : { ...r, [v ? 'yw' : 'nw']: true }; }) } : p))); };
   const go = () => (chosen(L, w).length ? 'make' : (ui.toast('載せる注意書きを選んでください'), false)), r = await ui.dialog('注意書きを先頭のページに出す', [el('div', { className: 'wp' }, el('div', { className: 'ph' }, cnt, el('div', {}, btn('left', '前のページ', () => { at--; paint(); }), pn, btn('right', '次のページ', () => { at++; paint(); }))), cv), box, el('label', { className: 'ck' }, on, '保存・印刷・出図のたびに、いつも付ける')], pick ? [['やめる', null], ['決定', 'ok', 'primary']] : [['やめる', null], ['設定だけ保存', 'ok'], ['PDFを作る', go, 'primary']]);
   alive = false; if (r) { save(); if (r === 'ok' && !pick) ui.toast(w.on ? 'これからは、いつも先頭に付きます' : '設定を保存しました'); } return r;
 }
