@@ -25,7 +25,10 @@ export class Viewer {
     const old = this.W, keep = this.m.doc && old ? this.toWorld(old / 2, this.H / 2) : null;
     this.dpr = Math.min(2.5, window.devicePixelRatio || 1); this.W = r.width; this.H = r.height; this.ox = r.left; this.oy = r.top;
     for (const c of [this.main, this.live]) { c.width = Math.round(r.width * this.dpr); c.height = Math.round(r.height * this.dpr); }
-    if (keep) { this.v.x = this.W / 2 - keep[0] * this.v.z; this.v.y = this.H / 2 - keep[1] * this.v.z; this.clampView(); }
+    if (keep) { // 左右のバーやパネルで狭くなったら、収まっていた図面は収まる大きさに。広く戻れば元の大きさに
+      const w = this.rects[this.current()]?.w, q = this.sq; if (w && q && Math.abs(q.z - this.v.z) < 1e-6 && this.W > old) { this.v.z = Math.min(q.z0, Math.max(this.v.z, (this.W - 16) / w)); this.sq = this.v.z < q.z0 - 1e-6 ? { z: this.v.z, z0: q.z0 } : null; }
+      else if (w && w * this.v.z <= old + 2 && w * this.v.z > this.W + 2) { const z0 = q && Math.abs(q.z - this.v.z) < 1e-6 ? q.z0 : this.v.z; this.v.z = Math.max(this.minZ(), (this.W - 16) / w); this.sq = { z: this.v.z, z0 }; }
+      this.v.x = this.W / 2 - keep[0] * this.v.z; this.v.y = this.H / 2 - keep[1] * this.v.z; this.clampView(); }
     this.changed();
   }
   // ---- PDF ----

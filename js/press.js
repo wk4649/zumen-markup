@@ -45,7 +45,7 @@ export function pressMenu(ui, s, touch) {
 }
 export function holdMenu(root) { // iPad・iPhoneは長押しで右クリックの合図が出ないので、代わりに出す
   let h = 0, at = null, fired = 0; const stop = () => { clearTimeout(h); at = null; };
-  root.addEventListener('pointerdown', (e) => { stop(); fired = 0; if (e.pointerType === 'mouse' || !e.isPrimary || e.target.closest('.grip')) return; at = [e.clientX, e.clientY]; const t = e.target; h = setTimeout(() => { fired = performance.now(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at[0], clientY: at[1] })); }, 550); });
+  root.addEventListener('pointerdown', (e) => { stop(); fired = 0; if (e.pointerType === 'mouse' || !e.isPrimary || e.target.closest('.grip,.in')) return; at = [e.clientX, e.clientY]; const t = e.target; h = setTimeout(() => { fired = performance.now(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at[0], clientY: at[1] })); }, 550); });
   root.addEventListener('pointermove', (e) => { if (at && G.dist(at, [e.clientX, e.clientY]) > 9) stop(); }); for (const t of ['pointerup', 'pointercancel']) root.addEventListener(t, stop);
   root.addEventListener('click', (e) => { if (fired) { fired = 0; e.preventDefault(); e.stopPropagation(); } }, true);
   root.addEventListener('contextmenu', (e) => { if (!e.isTrusted) return; if (fired) { e.preventDefault(); e.stopPropagation(); } else stop(); }, true);
