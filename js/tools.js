@@ -127,6 +127,8 @@ export class Tools {
   liveInk(e) { this.v.clearLive(); let a = this.g.shape || this.g.a; if (e?.getPredictedEvents && !this.g.straight && !this.g.shape && !this.g.rule) { const n = e.getPredictedEvents().slice(0, 2); if (n.length) a = { ...a, pts: [...a.pts, ...n.map((c) => { const q = this.v.toPage(this.g.p, ...this.pos(c)); return this.g.press ? [...q, a.pts.at(-1)[2]] : q; })] }; } this.v.livePage(this.g.p, S.shape(a, 0).prims); }
   finish(s, e) {
     const g = this.g, p = g.p && (this.m.page(g.p.id) || g.p); this.g = null; clearTimeout(this.st2); if (this.tool !== 'refer' && this.checkTap(g, s)) return;
+    if (!g.moved && (g.k === 'pan' || g.f) && e.pointerType !== 'mouse') { const n = performance.now(), l = this.tp; this.tp = { t: n, s }; if (l && n - l.t < 400 && G.dist(l.s, s) < 26 && this.dbl(s, true)) { this.tp = null; return; } } // 指・ペンはダブルクリックの合図が出ないので、自分で数える
+    if (!g.moved && g.f && g.was) { const h = this.textAt(s, 0); if (h && this.m.sel.has(h.a.id)) return this.editText(h.p, h.a); } // 選んである文字をもう一度押すと直せる。小さい文字は、つまみが上に重なっていても同じ
     switch (g.k) {
       case 'pan': if (g.moved) this.panEnd(g, s); else this.tap(s); break;
       case 'ink': { let a = g.a; const R = !g.shape && g.auto && !g.straight && !g.rule && S.recognize(a.pts); if (R) g.shape = this.fromInk(a, R); if (g.shape) { this.m.add(p.id, g.shape); this.v.clearLive(); break; } const tol = .22 / this.v.v.z; this.m.add(p.id, { ...a, pts: S && G.simplify(a.pts, tol).map((q) => q.map((v) => Math.round(v * 1000) / 1000)) }); this.v.clearLive(); break; }
@@ -140,7 +142,9 @@ export class Tools {
   tap(s) { // 移動モードでも付箋と選択はタップで開ける
     if (this.tool === 'refer') return this.ui.app.refer.at(s);
     const h = this.hitAt(s), hand = this.tool === 'hand'; if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); else if (h?.a.type === 'audio' && hand) this.ui.playAudio(h.a); else if (h?.a.type === 'link' && hand) this.ui.app.follow(h.a); else if (h?.a.memo && hand) this.ui.editMemo([h.a]); else if (!h && hand) { const p = this.v.pageAt(...s); if (p) this.ui.app.pdfLink(p, this.v.toPage(p, ...s)); } else if (['select', 'lasso'].includes(this.tool)) this.m.select(h ? [h.a.id] : []); }
-  hitAt(s, tol = 8) { const p = this.v.pageAt(...s); if (!p) return null; const q = this.v.toPage(p, ...s), t = tol / this.v.v.z; for (let i = p.annots.length - 1; i >= 0; i--) if (S.hit(p.annots[i], q, t, p.mmpp)) return { a: p.annots[i], p }; return null; }
+  textAt(s, tol = 8) { // 上に蛍光ペンなどが重なっていても、下の文字を見つける
+    const p = this.v.pageAt(...s); if (!p) return null; const q = this.v.toPage(p, ...s), L = p.annots.filter((x) => x.type === 'text'), a = L.findLast((x) => S.hit(x, q, tol / this.v.v.z, p.mmpp)) || L.findLast((x) => G.inPoly(q, S.boxPts(x))); return a ? { a, p } : null; }
+  hitAt(s, tol = 8) { const p = this.v.pageAt(...s); if (!p) return null; const q = this.v.toPage(p, ...s), t = tol / this.v.v.z; for (let i = p.annots.length - 1; i >= 0; i--) if (S.hit(p.annots[i], q, t, p.mmpp)) return { a: p.annots[i], p }; const w = p.annots.findLast((x) => x.type === 'text' && G.inPoly(q, S.boxPts(x))); return w ? { a: w, p } : null; } // 広い枠に短い文字のときは、枠の中の空いた所でも選べる
 
   // ---- 消しゴム ----
   eraseR() { return this.st('eraser').width / 2 / this.v.v.z; }
@@ -175,7 +179,7 @@ export class Tools {
   }
   boxUp(g, p, e) {
     const w = Math.abs(g.q[0] - g.q0[0]), h = Math.abs(g.q[1] - g.q0[1]), x = Math.min(g.q[0], g.q0[0]), y = Math.min(g.q[1], g.q0[1]), big = Math.max(w, h) * this.v.v.z > 8;
-    if (g.mode === 'text') { const hit = big ? null : this.hitAt(g.s0, 2); if (hit?.a.type === 'text') this.editText(hit.p, hit.a); else this.newText(p, big ? [x, y] : g.q0, big && !p.rot ? w : 0); return; }
+    if (g.mode === 'text') { const hit = big ? null : this.textAt(g.s0, 2); if (hit) this.editText(hit.p, hit.a); else this.newText(p, big ? [x, y] : g.q0, big && !p.rot ? w : 0); return; }
     if (g.mode === 'shot') return big ? this.shot.set(p, [x, y, x + w, y + h]) : this.shot.clear(); if (!big) return; const b = [x, y, x + w, y + h];
     if (g.mode === 'link') return this.ui.newLink(p, b, this.st('link').color);
     if (g.mode.startsWith('t-')) return this.markText(p, b, g.mode.slice(2));
@@ -252,7 +256,7 @@ export class Tools {
     if (!g.moved) { this.m.select([]); const p = this.v.pageAt(...s); if (p) this.ui.app.tapForeign(p, this.v.toPage(p, ...s)); return; } const p = g.p || this.v.pageAt(...s); if (!p) return this.m.select([]); const P = this.m.page(p.id), S2 = g.lasso ? g.pts : G.corners(G.bboxOf([g.s0, s])), poly = S2.map((q) => this.v.toPage(p, ...q));
     const ids = P.annots.filter((a) => { const o = S.outline(a); return o.filter((q) => G.inPoly(q, poly)).length >= o.length * (g.lasso ? .6 : .999); }).map((a) => a.id); this.m.select(ids, e.shiftKey);
   }
-  dbl(s) { if (!['select', 'lasso', 'hand'].includes(this.tool)) return; const h = this.hitAt(s); if (h?.a.type === 'text') this.editText(h.p, h.a); else if (h?.a.type === 'stamp' && !h.a.lines) this.ui.stampText(h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }
+  dbl(s, touch) { if (this.ed || (!touch && !this.slide && !['select', 'lasso', 'hand'].includes(this.tool)) || this.tool === 'refer') return false; let h = this.hitAt(s); if (!['stamp', 'link', 'audio', 'note'].includes(h?.a.type)) h = this.textAt(s) || h; if (h?.a.type === 'text') { this.editText(h.p, h.a); return true; } if (touch) { if (h?.a.type !== 'stamp' || h.a.lines) return false; this.ui.stampText(h.a); return true; } if (h?.a.type === 'stamp' && !h.a.lines) this.ui.stampText(h.a); else if (h?.a.type === 'link') this.ui.editLink(h.a); else if (h?.a.type === 'audio') this.ui.playAudio(h.a); else if (h?.a.type === 'note') this.ui.editNote(h.a, h.p, s); }
   copy() { this.clip = this.m.selected().map(({ a }) => a); this.clipAssets = { ...this.m.doc.assets }; return this.clip.length; }
   paste(p, q) { if (!this.clip.length) return; for (const a of this.clip) if (a.asset && !this.m.doc.assets[a.asset]) this.m.doc.assets[a.asset] = this.clipAssets[a.asset]; if (q && this.clip.length === 1 && this.clip[0].type === 'image') { const a = this.clip[0], t = p.rot % 180, k = [t ? a.h : a.w, t ? a.w : a.h], m = [p.w, p.h]; q = q.map((v, i) => (k[i] < m[i] ? G.clamp(v, k[i] / 2, m[i] - k[i] / 2) : m[i] / 2)); } return this.insert(this.clip, q, p); }
   duplicate() { const l = this.m.selected(); if (!l.length) return; const d = 14 / Math.max(this.v.v.z, .3), n = this.m.clone(l.map((x) => x.a), (a) => ({ ...S.moveBy(a, [1, 0, 0, 1, d, d]), t: Date.now() })); this.m.add(l[0].p.id, n); this.m.select(n.map((a) => a.id)); }
