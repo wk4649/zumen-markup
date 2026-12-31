@@ -13,7 +13,7 @@ const keep = (ui) => { const S0 = ui.set, l = [...S0.layout], p = [...S0.presets
 
 export function dupTool(ui, id, use = true) {
   const k = kindOf(ui, id), S0 = ui.set; if (!k) return null; const f = { id: S.uid(), t: k.t, s: structuredClone(k.s), ...(k.name ? { name: k.name } : {}) }, i = S0.layout.indexOf(id);
-  S0.presets.push(f); S0.layout.splice(i < 0 ? S0.layout.length : i + 1, 0, 'fav:' + f.id); if (use) ui.useFav(f); else end(ui); const st = k.t === 'stamp'; if (use && st) { ui.libPanel('stamp'); ui.auto = true; } ui.toast(st ? '複製しました。一覧からスタンプを選ぶと、このボタンだけに残ります' : '複製しました。色や太さを変えると、このツールだけに残ります'); return f;
+  S0.presets.push(f); S0.layout.splice(i < 0 ? S0.layout.length : i + 1, 0, 'fav:' + f.id); if (use) ui.useFav(f); else end(ui); const st = k.t === 'stamp'; if (use && st) ui.tset.open(); ui.toast(st ? '複製しました。窓でスタンプを選ぶと、このボタンだけに残ります' : '複製しました。色や太さを変えると、このツールだけに残ります'); return f;
 }
 export function delTool(ui, id) {
   const S0 = ui.set, back = keep(ui), f = FAV(id); if (f) S0.presets = S0.presets.filter((p) => 'fav:' + p.id !== id); S0.layout = S0.layout.filter((x) => x !== id); S0.railKeep = S0.railKeep.filter((x) => x !== id); end(ui);
