@@ -1,0 +1,18 @@
+// 図面の右端のスクロールバー: つまみを動かす・上下の矢印・空いた所を押す。指とペンではつまみだけが反応し、書く邪魔をしない
+import { raw, tr } from './i18n.js';
+export function scrollBar(ui, V, stage, stop = () => {}) {
+  const { el } = ui.kit, step = (d) => (V.single ? V.go(V.cur + Math.sign(d)) : V.pan(0, -d)), hold = (f) => (e) => { if (e.button) return; e.preventDefault(); stop(); f(); let t = setTimeout(function g() { f(); t = setTimeout(g, V.single ? 160 : 45); }, 350); const end = () => { clearTimeout(t); for (const n of ['pointerup', 'pointercancel', 'blur']) removeEventListener(n, end); }; for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, end); };
+  const tip = el('b', { hidden: true }), th = el('div', { className: 'zst' }, tip), rail = el('div', { className: 'zsk' }, th), up = el('i', { className: 'zsu', 'aria-hidden': 'true' }), dn = el('i', { className: 'zsd', 'aria-hidden': 'true' }), E = el('div', { className: 'zsb', role: 'scrollbar', 'data-t': 'aria-label', 'aria-orientation': 'vertical', 'aria-valuemin': '1' }, up, rail, dn); E.dataset.ja = 'スクロール'; E.setAttribute('aria-label', tr('スクロール')); stage.append(E);
+  let len = 0, room = 0, p = 0; const n = () => V.rects.length;
+  const ends = () => { const [lo, hi] = V.rangeY(), z = V.v.z, R = V.rects, a = R[0], b = R.at(-1); if (!a || V.single) return [lo, hi]; const at = (r, y) => (r.h * z <= V.H ? V.H / 2 - (r.y + r.h / 2) * z : y), t = at(a, 12 - a.y * z), e = at(b, V.H - 12 - (b.y + b.h) * z); return t > e ? [Math.max(lo, e), Math.min(hi, t)] : [lo, hi]; }; // 先頭・最後のページがきれいに収まる所を端にする
+  const draw = () => {
+    const N = n(), [lo, hi] = ends(), one = N < 2 && (V.single || !N || V.rects[0].h * V.v.z <= V.H); E.hidden = one; if (one) return; const T = rail.clientHeight, span = hi - lo; len = Math.max(48, T * (V.single ? 1 / N : V.H / (V.H + span))); room = Math.max(1, T - len);
+    p = V.single ? (N < 2 ? 0 : V.cur / (N - 1)) : span > 0 ? Math.min(1, Math.max(0, (hi - V.v.y) / span)) : 0; th.style.height = len + 'px'; th.style.transform = `translateY(${p * room}px)`; const c = V.current() + 1; E.setAttribute('aria-valuemax', N); E.setAttribute('aria-valuenow', c); tip.textContent = raw(`${c} / ${N}`);
+  };
+  const to = (q) => { q = Math.min(1, Math.max(0, q)); if (V.single) { const i = Math.round(q * (n() - 1)); if (i !== V.cur) V.go(i); return; } const [lo, hi] = ends(); V.v.y = hi - q * (hi - lo); V.clampView(); V.changed(); };
+  th.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); stop(); const y0 = e.clientY, p0 = p, id = e.pointerId; tip.hidden = false; E.classList.add('on'); const mv = (v) => { if (v.pointerId === id) to(p0 + (v.clientY - y0) / room); }, end = (v) => { if (v.pointerId !== id) return; tip.hidden = true; E.classList.remove('on'); removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); });
+  up.addEventListener('pointerdown', hold(() => step(-70))); dn.addEventListener('pointerdown', hold(() => step(70)));
+  rail.addEventListener('pointerdown', (e) => { const y = e.clientY; hold(() => { const r = th.getBoundingClientRect(); if (y < r.top) step(-V.H * .9); else if (y > r.bottom) step(V.H * .9); })(e); });
+  E.addEventListener('contextmenu', (e) => e.preventDefault()); E.addEventListener('wheel', (e) => { e.preventDefault(); V.live.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
+  V.onview.push(draw); V.m.addEventListener('change', (e) => { if (e.detail.structural) draw(); }); draw(); return E;
+}

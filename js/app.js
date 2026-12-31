@@ -2,6 +2,8 @@
 import { Desk } from './desk.js';
 import * as H from './history.js';
 import { Side } from './split.js';
+import { Tabs } from './tabs.js';
+import { scrollBar } from './scrollbar.js';
 import { refsDialog } from './refs.js';
 import { pickHome, pickDialog } from './pick.js';
 import { indexer, match, around, norm, touching } from './search.js';
@@ -48,13 +50,13 @@ class App {
     this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; Object.assign(this.set.styles, this.set.base); this.set.base = {}; this.set.styles.callout = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); if (saved?.lang) ownWords(this.set); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
     this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.desk = new Desk(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
-    this.side = new Side(this); this.co = new Co(this); this.m.addEventListener('change', () => { H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
+    this.side = new Side(this); this.co = new Co(this); scrollBar(this.ui, this.v, $('#stage'), () => this.t.stopInertia()); this.tabs = new Tabs(this); await this.tabs.init(); this.m.addEventListener('change', () => { this.touched = true; H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
     $('#moreb').onclick = (e) => { const o = $('#home').classList.toggle('more'); e.currentTarget.setAttribute('aria-expanded', String(o)); }; $('#allb').onclick = () => { $('#home').classList.add('all'); };
     $('#renew').onclick = () => renew(this); $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#refsb').onclick = () => this.refs(); $('#cob').onclick = () => coDialog(this); $('#pickb').onclick = () => pickHome(this); $('#voiceb').onclick = () => voiceDialog(this); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#diffb').onclick = () => this.ui.guide('diff'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#news').onclick = () => this.ui.guide('news');
     for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { if (t === 'pagehide' || document.visibilityState === 'hidden') { this.t.closeEditor(); this.flush(); } }, true);
     addEventListener('keydown', (e) => this.key(e)); addEventListener('keyup', (e) => { if (e.key === ' ') this.t.space = false; }); addEventListener('paste', (e) => this.onPaste(e)); addEventListener('blur', () => { this.t.space = false; });
     addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); this.drop(e); });
-    window.launchQueue?.setConsumer(async (p) => { const h = p.files?.[0]; if (h) this.openFile(await h.getFile(), h); });
+    window.launchQueue?.setConsumer(async (p) => { const l = []; for (const h of p.files || []) l.push([await h.getFile(), h]); if (l.length) this.openFiles(l); });
     startRemind(this); const net = () => { $('#net').hidden = navigator.onLine; }; net(); addEventListener('online', net); addEventListener('offline', net);
     navigator.storage?.persist?.().catch(() => {}); await this.recent();
     if (this.set.seen !== NEWS[0].v) { if (saved) this.ui.toast(`アプリが新しくなりました(版 ${NEWS[0].v})`, '更新内容を見る', () => this.ui.guide('news')); this.set.seen = NEWS[0].v; this.saveSet(); }
@@ -71,29 +73,46 @@ class App {
   file(tail = '') { return fileName(this.set, this.m.doc.name, tail) + '.pdf'; }
   applySet() { layout(this.set); this.ui.bars.apply(); this.v.grid = this.set.grid; this.v.single = this.set.single; this.v.resize(); }
   saveSet() { clearTimeout(this.sst); this.sst = setTimeout(() => DB.kvSet('settings', structuredClone(this.set)).catch(() => {}), 300); }
-  async recent() { room(); try { this.ui.recent((await DB.listDocs()).filter((d) => !d.ref)); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }
+  async recent() { room(); try { const l = await DB.listDocs(); this.tabs.check(new Set(l.map((d) => d.id))); this.ui.recent(l.filter((d) => !d.ref)); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }
   // ---- 開く ----
   choose(input) { return new Promise((ok) => { input.value = ''; input.onchange = () => ok(input.files[0]); input.click(); }); }
   async getPdf() { if (window.showOpenFilePicker) { try { const [h] = await showOpenFilePicker({ types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] }); return [await h.getFile(), h]; } catch (e) { if (e.name === 'AbortError') return null; } } const f = await this.choose($('#file')); return f ? [f] : null; }
-  async pickPdf() { const r = await this.getPdf(); if (r) this.openFile(...r); }
+  async getPdfs() { // いくつでも選べる
+    if (window.showOpenFilePicker) { try { const l = []; for (const h of await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] })) l.push([await h.getFile(), h]); return l; } catch (e) { if (e.name === 'AbortError') return []; } }
+    const i = $('#file'); i.multiple = true; try { await this.choose(i); return [...i.files].map((f) => [f]); } finally { i.multiple = false; }
+  }
+  async pickPdf() { const l = await this.getPdfs(); if (l.length) await this.openFiles(l); }
+  async openFiles(l) { // 2つ以上はまとめて読み込み、タブに並べてから最初の1つを開く
+    if (l.length === 1) return this.openFile(...l[0]); let first = null, n = 0; const bad = [];
+    for (const [f, h] of l) { let src = null; try {
+      await this.ui.busy(`図面を読み込んでいます ${++n} / ${l.length}`); const s = await this.tabs.same(f, h); if (s) { first ||= s; continue; } const { doc, by } = await this.makeDoc(f, h); src = doc.sources[0]; await this.v.load(src, by[src]); const c = await this.v.thumb(doc.pages[0], 320, false).catch(() => null); if (c) { doc.thumb = c.toDataURL('image/jpeg', .7); c.width = c.height = 0; }
+      try { await DB.putDoc(doc); } catch (e) { if (e.name !== 'DataCloneError') throw e; doc.handle = null; await DB.putDoc(doc); } this.tabs.add(doc); first ||= doc.id; } catch (e) { console.error(e); bad.push(f.name); }
+      if (src) { this.v.docs[src]?.loadingTask?.destroy(); delete this.v.docs[src]; } }
+    this.ui.busy(''); if (first) await this.tabs.go(first); if (!this.m.doc) await this.recent(); if (bad.length) await this.ui.dialog('開けなかったPDFがあります', [raw(bad.join('\n')), '1つだけ選んで開くと、理由が出ます。'], [['閉じる', true, 'primary']]);
+  }
   fail(e) { console.error(e); this.ui.busy(''); const t = e.code === 'encrypted' ? 'このPDFはパスワードや編集制限で保護されています。発行元で保護を外したPDFを開いてください。' : e.name === 'QuotaExceededError' ? '端末の空き容量が足りません。不要な図面を一覧から削除してください。' : e.code === 'broken' ? 'PDFとして読み取れませんでした。ファイルが壊れているか、PDFではない可能性があります。' : 'エラー: ' + (e.message || e); return this.ui.dialog('開けませんでした', t, [['閉じる', true, 'primary']]); }
   async openFile(file, handle) {
-    try { await this.ui.busy('図面を読み込んでいます'); const { doc, by } = await this.makeDoc(file, handle); await this.show(doc, by); await this.flush(true); } catch (e) { await this.leave(); this.fail(e); }
+    try { const s = await this.tabs.same(file, handle); if (s) { await this.tabs.go(s); return this.ui.toast('すでに開いているので、そのタブに切り替えました'); } await this.ui.busy('図面を読み込んでいます'); const { doc, by } = await this.makeDoc(file, handle); await this.show(doc, by); await this.flush(true); } catch (e) { await this.giveUp(e); }
   }
   async makeDoc(file, handle, ref) { // PDF → この端末の中の図面
       const bytes = new Uint8Array(await file.arrayBuffer()), src = S.uid(), r = await IO.importPdf(bytes, src); await DB.putFile(src, r.bytes);
       const doc = { id: S.uid(), name: file.name.replace(/\.pdf$/i, ''), sources: [src], pages: r.pages, assets: r.assets, foreign: r.foreign, handle: handle || null, stamp: file.lastModified, updated: Date.now(), exported: Date.now(), clean: true }, by = { [src]: r.bytes }; if (!ref) await this.checks.auto(doc, by); return { doc, by };
   }
   async newBlank() { const doc = { id: S.uid(), name: tr('白紙') + ' ' + new Date().toLocaleDateString('ja-JP').replace(/\//g, '-'), sources: [], pages: [blankPage(1190.55, 841.89)], assets: {}, foreign: 0, handle: null, updated: Date.now(), exported: 0 }; await this.show(doc, {}); await this.flush(true); }
-  async openStored(id, page) { try { await this.ui.busy('図面を開いています'); const doc = await DB.getDoc(id), b = {}; for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) { b[s] = await DB.getFile(s); if (!b[s]) throw new Error('保存データが見つかりません'); } await this.show(doc, b); if (page) { const i = doc.pages.findIndex((p) => p.id === page); if (i >= 0) { this.v.go(i); this.v.fit(i); } } } catch (e) { await this.leave(); this.fail(e); } }
-  async show(doc, bytes) {
-    this.side.close();
-    this.v.reset(); for (const s in bytes) await this.v.load(s, bytes[s]); this.texts = new Map(); this.snaps = new Map(); this.links = new Map(); this.olc = null; $('#home').hidden = true; $('#editor').hidden = false; this.v.resize(); this.m.open(doc); this.v.layout(); this.ui.closePanel(); this.ui.q = ''; this.ui.psel.clear(); this.t.countId = null; this.ui.bars.apply(); this.t.use('hand'); this.v.fit(0); if (doc.view) { Object.assign(this.v.v, { z: doc.view.z }); this.v.cur = Math.min(doc.view.p, doc.pages.length - 1); if (this.v.single) { this.v.layout(); this.v.fit(this.v.cur); } else this.v.fit(this.v.cur); }
-    this.ui.status(); this.ui.busy(''); this.later = 0; remind(this); H.start(this); this.co.open(); this.offer();
+  async giveUp(e) { if (!this.m.doc || this.half) await this.leave(); return this.fail(e); } // 開けなかったとき: 前の図面が無事ならそのまま残す
+  async openStored(id, page, soft) { try { await this.flush(); await this.ui.busy('図面を開いています', soft); const doc = await DB.getDoc(id), b = {}; if (!doc) { this.tabs.drop(id); this.tabs.save(); throw new Error('保存データが見つかりません'); } const k = this.m.doc?.id === id ? null : this.tabs.take(doc); for (const s of new Set(doc.pages.map((p) => p.src).filter(Boolean))) { b[s] = await DB.getFile(s); if (!b[s]) throw new Error('保存データが見つかりません'); } if (k) for (const s of new Set([...k.undoS, ...k.redoS].flatMap((u) => u.pages.map((p) => p.src)))) if (s && !b[s] && !(b[s] = await DB.getFile(s))) { delete b[s]; k.undoS = []; k.redoS = []; break; } await this.show(doc, b, k); if (page) { const i = doc.pages.findIndex((p) => p.id === page); if (i >= 0) { this.v.go(i); this.v.fit(i); } } } catch (e) { await this.giveUp(e); } }
+  async park() { // 表示中の図面を保存して、履歴と見ていた場所をタブに預ける
+    this.t.closeEditor(); const at = this.tabs.view(), d = this.m.doc; this.side.close(); this.pending = true; await this.flush(this.touched || !d.thumb); await this.co.close(); this.tabs.keep(at); this.t.shot.clear(); this.m.clear();
   }
-  async leave() { this.t.closeEditor(); this.side.close(); if (this.m.doc) await this.flush(true); await this.co.close(); this.t.shot.clear(); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
+  async show(doc, bytes, k) { // k: 預けてあった履歴と場所
+    if (this.m.doc && this.m.doc.id !== doc.id) await this.park(); this.half = true; this.side.close();
+    this.v.reset(); for (const s in bytes) await this.v.load(s, bytes[s]); this.texts = new Map(); this.snaps = new Map(); this.links = new Map(); this.olc = null; $('#home').hidden = true; $('#editor').hidden = false; this.v.resize(); this.m.open(doc); this.v.layout(); this.ui.closePanel(); this.ui.q = ''; this.ui.psel.clear(); this.t.countId = null; this.ui.bars.apply(); this.t.use('hand'); this.v.fit(0); if (doc.view) { Object.assign(this.v.v, { z: doc.view.z }); this.v.cur = Math.min(doc.view.p, doc.pages.length - 1); if (this.v.single) { this.v.layout(); this.v.fit(this.v.cur); } else this.v.fit(this.v.cur); }
+    this.half = false; if (k) this.tabs.back(k); this.tabs.kept.delete(doc.id); this.tabs.add(doc);
+    this.ui.status(); this.ui.busy(''); this.later = k?.later || 0; remind(this); H.start(this); if (k?.last) { this.last = { ...k.last, pages: doc.pages }; this.snapAt = k.snapAt; } if (k?.doc) { this.pending = true; this.flush(); } this.co.open(); this.offer();
+  }
+  async leave() { this.t.closeEditor(); const at = this.tabs.view(); this.side.close(); if (this.m.doc) await this.flush(true); await this.co.close(); if (!this.half) this.tabs.keep(at, true); this.half = false; this.t.shot.clear(); this.m.clear(); remind(this); this.v.reset(); $('#editor').hidden = true; $('#home').hidden = false; this.ui.busy(''); await this.recent(); }
   home() { return this.leave(); }
-  async removeDoc(d) { if (await this.ui.confirm('一覧から削除', `「${d.name}」の、この端末内の書き込みデータを削除します。元に戻せません。\n元のPDFファイルや、書き出したPDFは消えません。`, '削除する', true)) { await DB.delDoc(d); this.recent(); } }
+  async removeDoc(d) { if (await this.ui.confirm('一覧から削除', `「${d.name}」の、この端末内の書き込みデータを削除します。元に戻せません。\n元のPDFファイルや、書き出したPDFは消えません。`, '削除する', true)) { await DB.delDoc(d); await this.recent(); } }
   async rename() { const n = await this.ui.ask('図面の名前', this.m.doc.name); if (n?.trim()) { this.m.doc.name = n.trim().replace(/[\\/:*?"<>|]/g, '_'); this.autosave(); this.ui.status(); } }
   edited() { const d = this.m.doc; return !d.clean || this.m.undoS.length > 0; }
   // ---- 自動保存 ----
@@ -224,6 +243,6 @@ class App {
     else { const t = this.set.keys[k]; if (t && !e.altKey) { this.ui.toBase(t); this.pick(t); } else ok = false; } if (ok) e.preventDefault();
   }
   onPaste(e) { if (!this.m.doc || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); e.preventDefault(); if (!f) return this.t.paste(); this.t.shot.own(f).then((o) => (o ? this.t.paste() : this.addImage(f))); }
-  async drop(e) { const it = [...(e.dataTransfer?.items || [])].find((x) => x.kind === 'file'); if (!it) return; const f = it.getAsFile(), hp = it.getAsFileSystemHandle?.(); if (!f) return; if (this.m.doc && f.type.startsWith('image/')) return this.addImage(f); if (!/\.pdf$/i.test(f.name)) return this.ui.toast('PDFファイルを入れてください'); const h = hp ? await hp.catch(() => null) : null; if (this.m.doc) { const r = await this.ui.dialog(raw(f.name), 'このPDFをどうしますか？', [['新しく開く', 'open', 'primary'], ['今の図面に結合', 'merge'], ['やめる', null]], true); if (r === 'merge') return this.merge(f, this.m.pages.at(-1)); if (r !== 'open') return; await this.leave(); } this.openFile(f, h); }
+  async drop(e) { const its = [...(e.dataTransfer?.items || [])].filter((x) => x.kind === 'file'), it = its[0]; if (!it) return; if (its.length > 1) { const l = its.map((x) => [x.getAsFile(), x.getAsFileSystemHandle?.()]).filter(([f]) => /\.pdf$/i.test(f?.name)); for (const x of l) x[1] = await x[1]?.catch(() => null); if (l.length) return this.openFiles(l); } const f = it.getAsFile(), hp = it.getAsFileSystemHandle?.(); if (!f) return; if (this.m.doc && f.type.startsWith('image/')) return this.addImage(f); if (!/\.pdf$/i.test(f.name)) return this.ui.toast('PDFファイルを入れてください'); const h = hp ? await hp.catch(() => null) : null; if (this.m.doc) { const r = await this.ui.dialog(raw(f.name), 'このPDFをどうしますか？', [['新しく開く', 'open', 'primary'], ['今の図面に結合', 'merge'], ['やめる', null]], true); if (r === 'merge') return this.merge(f, this.m.pages.at(-1)); if (r !== 'open') return; } this.openFile(f, h); }
 }
 const app = new App(); if (location.hostname === 'localhost') window.app = app; app.start();

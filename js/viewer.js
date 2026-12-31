@@ -62,8 +62,12 @@ export class Viewer {
   visible() { const a = this.toWorld(0, 0), b = this.toWorld(this.W, this.H); return this.rects.filter((r) => r.on && r.x < b[0] && r.x + r.w > a[0] && r.y < b[1] && r.y + r.h > a[1]); }
   // ---- 移動・拡大 ----
   clampView() {
-    if (!this.world || !this.rects.length) return; const [x0, y0, x1, y1] = this.world, z = this.v.z, m = 60, f = (v, lo, hi, S, pad, e0 = 0, e1 = 0) => { const a = lo * z, b = hi * z; return b - a + pad * 2 <= S ? G.clamp(v, -a - (b - a) * .6 + 0, S - b + (b - a) * .6) : G.clamp(v, Math.min(S - b - m, S / 2 - b + e1 * z / 2), Math.max(m, S / 2 - e0 * z / 2) - a); }, on = this.rects.filter((r) => r.on); // e0,e1: 端のページを画面中央に置ける余地
-    this.v.x = f(this.v.x, x0, x1, this.W, 0); this.v.y = f(this.v.y, y0, y1, this.H, 0, on[0].h, on.at(-1).h);
+    if (!this.world || !this.rects.length) return; const [x0, , x1] = this.world, z = this.v.z, w = (x1 - x0) * z, [lo, hi] = this.rangeY();
+    this.v.x = w <= this.W ? this.W / 2 - (x0 + x1) / 2 * z : G.clamp(this.v.x, this.W - x1 * z - 60, 60 - x0 * z); // 横は、画面より大きく拡大したときだけ動く
+    this.v.y = G.clamp(this.v.y, lo, hi);
+  }
+  rangeY() { // 縦に動かせる範囲。端のページは画面の中央に置ける
+    if (!this.world || !this.rects.length) return [0, 0]; const [, y0, , y1] = this.world, z = this.v.z, S = this.H, a = y0 * z, b = y1 * z, on = this.rects.filter((r) => r.on); return b - a <= S ? [-a - (b - a) * .6, S - b + (b - a) * .6] : [Math.min(S - b - 60, S / 2 - b + on.at(-1).h * z / 2), Math.max(60, S / 2 - on[0].h * z / 2) - a];
   }
   changed() { this.draw(); this.schedule(); for (const f of this.onview) f(); }
   pan(dx, dy) { this.v.x += dx; this.v.y += dy; this.clampView(); this.changed(); }

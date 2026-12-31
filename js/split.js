@@ -5,6 +5,7 @@ import { Model } from './model.js';
 import { Viewer } from './viewer.js';
 import { drawNo } from './drawno.js';
 import { cut } from './refs.js';
+import { scrollBar } from './scrollbar.js';
 import { raw, tr } from './i18n.js';
 const $ = (s) => document.querySelector(s);
 export class Side {
@@ -12,7 +13,7 @@ export class Side {
     this.app = app; this.E = $('#side'); this.mode = ''; app.m.addEventListener('change', (e) => { if (this.mode !== 'same') return; this.m.doc.pages = app.m.pages; if (e.detail.structural) { this.v.layout(); this.v.clampView(); } this.v.draw(); this.v.schedule(); clearTimeout(this.bt); this.bt = setTimeout(() => this.bar(), 300); });
     addEventListener('resize', () => this.dir()); this.divider();
   }
-  init() { if (this.v) return; this.m = new Model(); this.v = new Viewer(this.m, $('#stage2')); this.v.onview.push(() => this.status()); this.input($('#stage2 .live')); }
+  init() { if (this.v) return; this.m = new Model(); this.v = new Viewer(this.m, $('#stage2')); this.v.onview.push(() => this.status()); scrollBar(this.app.ui, this.v, $('#stage2')); this.input($('#stage2 .live')); }
   dir() { if (this.mode) $('#editor').dataset.split = innerWidth > innerHeight ? 'h' : 'v'; }
   size(v = this.app.set.sp || 50) { this.app.set.sp = G.clamp(v, 25, 75); $('#editor').style.setProperty('--sp', this.app.set.sp + '%'); }
   release() { if (!this.v) return; this.cutOff(); if (this.ref && this.m.doc) { const r = this.ref, p = this.v.current(); this.ref = null; if (r.view?.p !== p) DB.getDoc(r.id).then((d) => d && DB.putDoc({ ...d, view: { ...d.view, z: d.view?.z || 1, p } })).catch(() => {}); } if (this.shared) this.v.docs = {}; this.v.reset(); this.m.clear(); }
