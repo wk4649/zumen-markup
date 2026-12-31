@@ -7,7 +7,7 @@ import { kindOf, dupTool } from './toolmenu.js';
 const $ = (s) => document.querySelector(s);
 export const phone = () => innerWidth <= 640;
 export const UIDEF = { d: { rail: 'left', rf: [.02, .1], rv: true, bar: null, wrap: false }, m: { rail: 'bottom', rf: [.02, .1], rv: true, bar: null, wrap: false } };
-export const defLayout = (presets) => ['hand', 'g:select', 'sep', ...presets.map((p) => 'fav:' + p.id), 'sep', 'pen', 'hl', 'eraser', 'line', 'g:text', 'g:shape', 'g:mark', 'refer', 'g:measure', 'stamp', 'image', 'sign', 'g:other', 'sep', 'osnap', 'ruler', 'finger', 'custom'];
+export const defLayout = (presets) => ['hand', 'g:select', 'sep', ...presets.map((p) => 'fav:' + p.id), 'sep', 'pen', 'hl', 'eraser', 'line', 'g:text', 'g:shape', 'g:mark', 'refer', 'g:measure', 'stamp', 'chara', 'image', 'sign', 'g:other', 'sep', 'osnap', 'ruler', 'finger', 'custom'];
 
 export class Bars {
   constructor(ui) { this.ui = ui; }

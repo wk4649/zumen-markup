@@ -104,7 +104,7 @@ export class Viewer {
   }
   lines(c, p) { const k = this.grid || (!p.src && p.bg); if (!k) return; const P = gridPrims(k, p.w, p.h); c.globalCompositeOperation = 'multiply'; paint(c, this.v.z < .35 && P.length > 2 ? P.slice(1) : P); c.globalCompositeOperation = 'source-over'; }
   clearLive() { this.lctx.setTransform(1, 0, 0, 1, 0, 0); this.lctx.clearRect(0, 0, this.live.width, this.live.height); }
-  livePage(p, prims) { const M = G.mul([this.dpr, 0, 0, this.dpr, 0, 0], this.mat(p)); this.lctx.setTransform(...M); paint(this.lctx, prims, (i) => this.image(i)); }
+  livePage(p, prims, get) { const M = G.mul([this.dpr, 0, 0, this.dpr, 0, 0], this.mat(p)); this.lctx.setTransform(...M); paint(this.lctx, prims, get || ((i) => this.image(i))); }
   key(p) { return `${p.src}/${p.idx}/${p.rot}`; }
   schedule(ms = 130) { clearTimeout(this.tm); this.tm = setTimeout(() => this.work(), ms); }
   async renderTo(p, s, x, y, w, h) { // ページの範囲(表示座標)をs倍で描く

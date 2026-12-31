@@ -67,6 +67,7 @@ class App {
   migrate(saved) { // 以前の版の設定を引き継ぐ
     const s = this.set; for (const p of s.presets) p.id ||= S.uid(); if (saved && !saved.ui) { s.ui = structuredClone(UIDEF); if (saved.side === 'right') s.ui.d.rail = 'right'; } for (const st of Object.values(s.styles)) if (st.arrow) { st.ends = S.endsOf(st); delete st.arrow; } s.layout ||= defLayout(s.presets);
     if (!s.adds) { s.adds = 1; if (saved && !s.layout.includes('refer')) { const i = s.layout.indexOf('g:measure'); s.layout.splice(i < 0 ? s.layout.length : i, 0, 'refer'); } }
+    if (s.adds < 2) { s.adds = 2; if (saved && !s.layout.includes('chara')) { const i = s.layout.indexOf('stamp'); s.layout.splice(i < 0 ? s.layout.length : i + 1, 0, 'chara'); } }
   }
   design() { return lookDialog(this); }
   paint(l = this.set.look) { apply(l); }

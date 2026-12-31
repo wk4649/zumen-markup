@@ -1,7 +1,7 @@
 // スタンプの見た目: 文字の色・大きさ、枠の形・色・太さ、背景の色。スタンプごとに覚える
 import * as S from './shapes.js';
 import { raw, tr } from './i18n.js';
-export const stampKey = (s) => (s?.lines ? '#date' : s?.text || '');
+export const stampKey = (s) => (s?.ch ? '#ch' : s?.lines ? '#date' : s?.text || '');
 export const lookOf = (set, s = set.stamp) => { set.stst ||= {}; return (set.stst[stampKey(s)] ||= { color: s.color, op: 1 }); }; // 変えるための見た目(なければ作る)
 const KEYS = ['color', 'size', 'frame', 'fc', 'fw', 'fill', 'fop'], TEXTC = [['#d01818', '赤'], ['#1557d6', '青'], ['#0a8a3a', '緑'], ['#f07800', '橙'], ['#e0399b', '桃'], ['#7a35c9', '紫'], ['#111111', '黒'], ['#ffffff', '白']], BACK = [['', 'なし'], ['#ffffff', '白'], ['#fff3b0', '黄'], ['#ffd6d6', '赤'], ['#d3e4ff', '青'], ['#d5f5dc', '緑'], ['#d01818', '赤'], ['#1557d6', '青'], ['#0a8a3a', '緑'], ['#111111', '黒']];
 export async function stampDialog(ui, a0, tool) { // a0: 見本にするスタンプ tool: これから押すスタンプの設定か → 変えた見た目 / null
