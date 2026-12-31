@@ -26,7 +26,7 @@ import { safeUrl, COLOR_NAMES } from './ui.js';
 import { issueDialog, makeIssue } from './issue.js';
 import { serialDialog } from './serial.js';
 import { memoDialog } from './memolist.js';
-import { printDialog } from './print.js';
+import { printDialog, touch as isTouch } from './print.js';
 import { inspectDialog } from './inspectui.js';
 import { vectorIndex } from './snap.js';
 import { Checks, SAMPLE } from './checks.js';
@@ -78,7 +78,7 @@ class App {
   saveSet() { clearTimeout(this.sst); this.sst = setTimeout(() => DB.kvSet('settings', structuredClone(this.set)).catch(() => {}), 300); }
   async recent() { room(); try { const l = await DB.listDocs(); this.tabs.check(new Set(l.map((d) => d.id))); this.ui.recent(l.filter((d) => !d.ref)); } catch (e) { console.error(e); this.ui.toast('この端末への保存が使えません(プライベートブラウズの可能性)'); this.ui.recent([]); } }
   // ---- 開く ----
-  choose(input) { return new Promise((ok) => { input.value = ''; input.onchange = () => ok(input.files[0]); input.click(); }); }
+  choose(input) { const own = !input.isConnected; if (own) { input.hidden = true; document.body.append(input); } return new Promise((ok) => { input.value = ''; const end = () => { if (own) input.remove(); ok(input.files[0]); }; input.onchange = end; input.oncancel = end; input.click(); }); } // 画面に無いままだと、選んでも知らせが来ない端末がある
   async getPdf() { if (window.showOpenFilePicker) { try { const [h] = await showOpenFilePicker({ types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] }); return [await h.getFile(), h]; } catch (e) { if (e.name === 'AbortError') return null; } } const f = await this.choose($('#file')); return f ? [f] : null; }
   async getPdfs() { // いくつでも選べる
     if (window.showOpenFilePicker) { try { const l = []; for (const h of await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] })) l.push([await h.getFile(), h]); return l; } catch (e) { if (e.name === 'AbortError') return []; } }
@@ -141,7 +141,13 @@ class App {
     this.m.pages.forEach((p, i) => p.annots.forEach((a) => { if (a.type === 'check') { if (a.role === 'item') R.push([i + 1, tr(S.LABEL.check), a.text, a.by || '', tr(S.CKST[a.st || 0]), '', '', a.memo || '', D(a.ct), '']); return; } const m = a.type === 'measure', t = m ? S.measureText(a, p.mmpp) : '', v = m && (a.kind === 'count' ? [String(a.pts.length), tr('個')] : /^([\d,.]+)\s*(.*)$/.exec(t)?.slice(1)); R.push([i + 1, tr(m ? S.MLABEL[a.kind] : a.hl ? '蛍光ペン' : a.redact ? '墨消し' : S.LABEL[a.type]), m ? tr(t) : a.text || a.url || a.lines?.join(' ') || '', a.name || '', v ? v[0].replace(/,/g, '') : '', v ? v[1] : '', a.color || '', a.memo || '', D(a.t), a.done ? tr('済') : '']); }));
     if (R.length < 2) return this.ui.toast('書き込みがありません'); await this.give(new File(['\ufeff' + R.map((l) => l.map(q).join(',')).join('\r\n')], this.m.doc.name + tr('_書き込み一覧.csv'), { type: 'text/csv' }), 'CSVができました', `${R.length - 1}件の書き込みを出力しました。Excelで開けます。`);
   }
-  async give(f, title, text, more = []) { const can = navigator.canShare?.({ files: [f] }), dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'ok'; }; return this.ui.dialog(title, text, [...(can ? [['共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, 'primary']] : []), ['ダウンロード', dl, can ? '' : 'primary'], ...more, ['閉じる', null]], true); }
+  async give(f, title, text, more = []) { const can = navigator.canShare?.({ files: [f] }), dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'ok'; }, touch = isTouch();
+    const put = async () => { // 保存する場所(OneDriveなどのフォルダ)を選んで直接書く。書けたことを確かめてから知らせる
+      const ext = f.name.slice(f.name.lastIndexOf('.')); let h; try { h = await showSaveFilePicker({ suggestedName: f.name, types: [{ description: ext.slice(1).toUpperCase(), accept: { [f.type || 'application/octet-stream']: [ext] } }] }); } catch (e) { if (e.name === 'AbortError') return false; console.warn(e); return dl(); }
+      try { const w = await h.createWritable(); await w.write(f); await w.close(); if ((await h.getFile()).size !== f.size) throw new Error('size'); setTimeout(() => this.ui.toast(`「${h.name}」を保存しました`)); return 'ok'; } catch (e) { console.error(e); await this.ui.dialog('保存できませんでした', 'この場所には書き込めませんでした。別のフォルダを選ぶか、「ダウンロード」で保存してから、OneDriveのフォルダへ移してください。', [['閉じる', true, 'primary']]); return false; }
+    };
+    const pick = this.canPick && !touch, tip = pick ? 'OneDriveやBoxに入れるときは「保存する場所を選ぶ」を押し、左の一覧からOneDriveなどのフォルダを選びます。' : can && touch ? 'OneDriveを選んでも入らないときは、「ファイルに保存」で「このiPhone内」か「このiPad内」に保存し、OneDriveのアプリの「＋」→「アップロード」で入れてください。' : '';
+    return this.ui.dialog(title, [text, ...(tip ? [this.ui.kit.el('p', { className: 'hint' }, tip)] : [])], [...(pick ? [['保存する場所を選ぶ', put, 'primary']] : []), ...(can ? [[pick ? 'ほかのアプリへ共有' : '共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, pick ? '' : 'primary']] : []), ['ダウンロード', dl, can || pick ? '' : 'primary'], ...more, ['閉じる', null]], true); }
   async print(o = {}) { return printDialog(this, o); }
   // ---- 図面の線・文字・リンク ----
   snapIndex(p) { if (!p.src) return null; const k = p.src + '/' + p.idx, x = this.snaps.get(k); if (x) return x.segs ? x : null; this.prepSnap(p); return null; }

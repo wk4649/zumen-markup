@@ -1,6 +1,6 @@
 // 印刷: 書き込みを焼き込んだPDFを作り、パソコンは印刷画面を直接、スマホ・タブレットは共有の画面から「プリント」を開く
 import { tr } from './i18n.js';
-const touch = () => /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+export const touch = () => /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 export function printFrame(f) { // 見えない枠にPDFを開いて印刷画面を出す → 出せたら true
   document.querySelector('#pframe')?.remove(); const u = URL.createObjectURL(f), i = document.createElement('iframe'); i.id = 'pframe'; i.title = 'print'; i.setAttribute('aria-hidden', 'true'); i.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
   return new Promise((ok) => { const t = setTimeout(() => ok(false), 15000); i.onload = () => setTimeout(() => { clearTimeout(t); try { i.contentWindow.focus(); i.contentWindow.print(); ok(true); } catch (e) { console.warn(e); ok(false); } }, 400); i.src = u; document.body.append(i); setTimeout(() => { URL.revokeObjectURL(u); i.remove(); }, 15 * 60000); });
