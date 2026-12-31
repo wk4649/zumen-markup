@@ -198,7 +198,7 @@ class App {
   // ---- 操作 ----
   undo() { this.t.closeEditor(); if (this.t.poly) { this.t.poly.pts.pop(); if (!this.t.poly.pts.length) { this.t.poly = null; this.ui.polyBar(false); } this.t.overlay(); return; } this.m.undo(); this.ui.status(); }
   redo() { this.m.redo(); this.ui.status(); }
-  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.openPanel('lib'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (this.t.slide && this.set.mvTip < 5) { this.set.mvTip++; this.saveSet(); this.ui.toast('今は「移動」です。書くときは「書く」を押します', '書く', () => this.t.write(true)); } if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); } }
+  pick(t) { if (t === 'stamp' && this.t.tool === 'stamp') return this.ui.openPanel('lib'); if (t === 'm-count') this.t.countId = null; this.t.use(t); if (this.t.slide && this.set.mvTip < 5) { this.set.mvTip++; this.saveSet(); this.ui.toast('今は「移動」です。書くときは「書く」を押します', '書く', () => this.t.write(true)); this.ui.hint = t; } if (['m-dist', 'm-path', 'm-area', 'm-rect'].includes(t)) { const p = this.m.pages[this.v.current()]; if (!p.mmpp) this.ui.toast('縮尺が未設定です', '縮尺を設定', () => this.ui.scale()); this.ui.hint = t; } }
   setScale(p, mmpp, all) { this.m.commit(this.m.pages.map((q) => (all || q.id === p.id ? { ...q, mmpp } : q))); this.ui.toast(`縮尺を ${this.ui.ratio(mmpp)} にしました`); this.ui.bar(); }
   async pickImage() { const f = await this.choose($('#img')); if (f) this.addImage(f); }
   async addImage(file) {
