@@ -47,7 +47,7 @@ export async function undo(app) { // 受け取る前の設定に戻す
 const day = (t) => new Date(t).toLocaleString(locale(), { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 export async function shareDialog(app) {
   const { ui } = app, { el, btnT } = ui.kit, old = await DB.kvGet(KEEP).catch(() => null), me = el('input', { type: 'checkbox', checked: true }), end = (e) => e.currentTarget.closest('dialog').querySelector('.bt button').click(), go = (f) => (e) => { end(e); setTimeout(f, 30); };
-  const give = async () => { try { const f = new File([JSON.stringify(await pack(app, me.checked))], `${tr('TFsteelmark設定')}_${ymd()}.txt`, { type: 'text/plain' }); await app.give(f, '設定のファイルができました', '合わせたい端末へ送ってください(AirDrop・Box・メールなど)。その端末で「設定を合わせる」→「設定のファイルを選ぶ」を押します。'); } catch (e) { console.error(e); ui.toast('設定のファイルを作れませんでした'); } };
+  const give = async () => { try { const f = new File([JSON.stringify(await pack(app, me.checked))], `${tr('TFsteelmark設定')}_${ymd()}.txt`, { type: 'text/plain' }); await app.give(f, '設定のファイルができました', '合わせたい端末へ送ってください(LINE WORKS・AirDrop・Boxなど)。その端末で「設定を合わせる」→「設定のファイルを選ぶ」を押します。'); } catch (e) { console.error(e); ui.toast('設定のファイルを作れませんでした'); } };
   const choose = async () => { const f = await app.choose(el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json' })); if (f) await receive(app, f); };
   return ui.dialog('設定を合わせる', [el('div', { className: 'shs' }, el('p', {}, 'ツールの並びや色などの設定をファイルにして、ほかの端末でも同じにできます。'),
     el('h3', {}, '1. いつもの端末で: 設定を渡す'), el('label', { className: 'ck' }, me, '名前と署名も入れる(ほかの人に渡すときは外す)'), btnT('share', '設定のファイルを作る', go(give), { className: 'primary' }),

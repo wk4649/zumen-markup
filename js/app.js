@@ -147,7 +147,13 @@ class App {
       try { const w = await h.createWritable(); await w.write(f); await w.close(); if ((await h.getFile()).size !== f.size) throw new Error('size'); setTimeout(() => this.ui.toast(`「${h.name}」を保存しました`)); return 'ok'; } catch (e) { console.error(e); await this.ui.dialog('保存できませんでした', 'この場所には書き込めませんでした。別のフォルダを選ぶか、「ダウンロード」で保存してから、OneDriveのフォルダへ移してください。', [['閉じる', true, 'primary']]); return false; }
     };
     const pick = this.canPick && !touch, tip = pick ? 'OneDriveやBoxに入れるときは「保存する場所を選ぶ」を押し、左の一覧からOneDriveなどのフォルダを選びます。' : can && touch ? 'OneDriveを選んでも入らないときは、「ファイルに保存」で「このiPhone内」か「このiPad内」に保存し、OneDriveのアプリの「＋」→「アップロード」で入れてください。' : '';
-    return this.ui.dialog(title, [text, ...(tip ? [this.ui.kit.el('p', { className: 'hint' }, tip)] : [])], [...(pick ? [['保存する場所を選ぶ', put, 'primary']] : []), ...(can ? [[pick ? 'ほかのアプリへ共有' : '共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, pick ? '' : 'primary']] : []), ['ダウンロード', dl, can || pick ? '' : 'primary'], ...more, ['閉じる', null]], true); }
+    return this.ui.dialog(title, [text, ...(tip ? [this.ui.kit.el('p', { className: 'hint' }, tip)] : [])], [...(pick ? [['保存する場所を選ぶ', put, 'primary']] : []), ...(can && !pick ? [['共有・ファイルに保存', async () => { try { await navigator.share({ files: [f] }); return 'sent'; } catch (e) { return e.name === 'AbortError' ? false : dl(); } }, 'primary']] : []), ['LINE WORKSに送る', () => this.lineWorks(f, dl, can && touch)], ['ダウンロード', dl, can || pick ? '' : 'primary'], ...more, ['閉じる', null]], true); }
+  async lineWorks(f, dl, sheet) { // トークへ直接ファイルを入れる窓口は無いので、送る所まで案内する。共有の画面は、失敗しても知らせが来ない
+    const { el } = this.ui.kit, steps = (l) => el('ol', { className: 'lws' }, ...l.map((t) => el('li', {}, t)));
+    if (sheet) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') console.warn(e); }
+      return await this.ui.dialog('LINE WORKSに届きましたか', ['共有の画面にLINE WORKSが出ないとき、選んでも消えてしまうときは、この順で送れます。', steps(['「戻る」を押し、「共有・ファイルに保存」→「ファイルに保存」で、この端末の中に保存する', 'LINE WORKSのトークを開き、入力欄の横の絵を押して「ファイル」を選ぶ', '保存したファイルを選び、「送信」を押す'])], [['戻る', null], ['届きました', 'ok', 'primary']]) === 'ok' ? 'sent' : false; }
+    dl(); return await this.ui.dialog('LINE WORKSに送る', [raw(f.name), steps(['ファイルをダウンロードしました', 'LINE WORKSで、送りたいトークを開く', 'ダウンロードしたファイルを、トークの上へドラッグする(クリップの絵→「ローカルPC」でも選べます)'])], [['戻る', null], ['ブラウザでLINE WORKSを開く', () => { window.open('https://talk.worksmobile.com/', '_blank', 'noopener,noreferrer'); return false; }], ['送りました', 'ok', 'primary']], true) === 'ok' ? 'sent' : false;
+  }
   async print(o = {}) { return printDialog(this, o); }
   // ---- 図面の線・文字・リンク ----
   snapIndex(p) { if (!p.src) return null; const k = p.src + '/' + p.idx, x = this.snaps.get(k); if (x) return x.segs ? x : null; this.prepSnap(p); return null; }
@@ -161,7 +167,7 @@ class App {
   async dest(src, d) { const D = this.v.docs[src]; if (typeof d === 'string') d = await D.getDestination(d); if (!Array.isArray(d)) return -1; const n = typeof d[0] === 'number' ? d[0] : await D.getPageIndex(d[0]); return this.m.pages.findIndex((p) => p.src === src && p.idx === n); }
   async pdfLink(p, q) { if (!p.src) return; try { const k = p.src + '/' + p.idx; let l = this.links.get(k); if (!l) { l = (await (await this.v.docs[p.src].getPage(p.idx + 1)).getAnnotations()).filter((a) => a.subtype === 'Link'); this.links.set(k, l); } const [x, y] = G.apply(pageMatrix(p), q), a = l.find((z) => x >= z.rect[0] && x <= z.rect[2] && y >= z.rect[1] && y <= z.rect[3]); if (!a) return; if (a.url) return this.openUrl(a.url); const i = await this.dest(p.src, a.dest); if (i >= 0) this.v.go(i); } catch (e) { console.warn(e); } }
   async outline() { if (this.olc) return this.olc; const o = []; for (const s of new Set(this.m.pages.map((p) => p.src).filter(Boolean))) { const walk = async (l, d) => { for (const x of l || []) { if (o.length > 1000) return; const i = x.dest ? await this.dest(s, x.dest).catch(() => -1) : -1; if (i >= 0) o.push({ t: x.title, i, d }); await walk(x.items, Math.min(5, d + 1)); } }; await walk(await this.v.docs[s].getOutline(), 0); } return o; }
-  done(at) { const d = this.m.doc; d.exported = at; d.clean = true; d.due = 0; this.later = 0; remind(this); this.flush(true); this.ui.status(); this.ui.toast('PDFを保存しました', '印刷する', () => this.print()); }
+  done(at, sent) { const d = this.m.doc; d.exported = at; d.clean = true; d.due = 0; this.later = 0; remind(this); this.flush(true); this.ui.status(); this.ui.toast(sent ? 'PDFを渡しました。届いたか、送り先で確かめてください' : 'PDFを保存しました', '印刷する', () => this.print()); }
   async save(as) {
     const d = this.m.doc; if (!this.canPick) return this.shareDialog(); try {
       let h = as ? null : d.handle; if (h) {
@@ -185,7 +191,7 @@ class App {
     const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => V.image(i)); return c;
   }
   async shareDialog(o = {}) {
-    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue || o.all, f = new File([b], this.file(o.tail ? o.tail : o.issue ? tr('_出図') : o.all ? tr('_全員分') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if (r === 'ok' && !sub) this.done(at);
+    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue || o.all, f = new File([b], this.file(o.tail ? o.tail : o.issue ? tr('_出図') : o.all ? tr('_全員分') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if ((r === 'ok' || r === 'sent') && !sub) this.done(at, r === 'sent');
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert(ok) { // ok: 確認済み。変換できたら true

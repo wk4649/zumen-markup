@@ -218,3 +218,4 @@ dialog[open]:has(>.chb){width:min(820px,calc(100vw - 20px));display:flex;flex-di
 @media (max-width:640px){dialog:has(>.chb)>.chips{flex-wrap:nowrap;overflow-x:auto}dialog:has(>.chb)>.chips>*{flex:none}.chg{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}}
 /* 設定を合わせる */
 .shs h3{font-size:15px;margin:18px 0 8px}.shs>.ck{margin:4px 0 8px}.shs>button{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}.shs .hint{margin:10px 0 0}
+.lws{margin:10px 0 4px;padding-left:1.5em;line-height:1.7}.lws li{margin:6px 0}
