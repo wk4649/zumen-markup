@@ -1,7 +1,8 @@
 // ツールのバーの中で、そのまま並べ替える。マウスはドラッグ。指・ペンは、バーが画面に収まっていればすぐ動かせる。
 // 長いバーは、少し押してから動かすか、バーと直角の向きへ引き出す(すぐ動かすとバーが送られる)。動かさずに離すとメニュー
-// 鍵(railLock)で固定しているときは並べ替えない。バーを送る・長押しのメニュー・押して選ぶ、はそのまま
+// 鍵(railLock = 全体、railKeep = 1つずつ)で固定したツールは並べ替えない。バーを送る・長押しのメニュー・押して選ぶ、はそのまま
 // ブラウザ任せの画面送りは、並べ替えと取り違えて操作を取り消すので使わない(touch-action:none)。送りもここで行う
+import { isKept, lockAll, lockOne, seats } from './raillock.js';
 const $ = (s) => document.querySelector(s), HOLD = 200, MENU = 450;
 export function railSort(ui) {
   const R = $('#rail'), box = () => R.querySelector('.in'), hz = () => R.classList.contains('hz'), S = ui.set, B = ui.bars, long = () => (hz() ? box().scrollWidth - box().clientWidth : box().scrollHeight - box().clientHeight) > 2; let d = null, glide = 0, last = -1e9;
@@ -13,7 +14,7 @@ export function railSort(ui) {
   const go = () => { d.mv = true; ui.closePopups(); tick(); };
   const seat = () => { // 指の位置に近い所へ入れる。すべっている間は待つ
     if (performance.now() < d.wait) return; const h = hz(), p = d.p[h ? 0 : 1], L = [...box().children].filter((e) => e !== d.t), to = L.find((e) => { const r = e.getBoundingClientRect(); return p < (h ? r.left + r.width / 2 : r.top + r.height / 2); }) || null;
-    if (to === d.t.nextElementSibling) return; B.slide([box()], () => box().insertBefore(d.t, to)); d.wait = performance.now() + 180;
+    const N = seats(d.was, [...box().children], d.t, to, (e) => !!e.dataset.id && isKept(ui, e.dataset.id)); if (N.every((e, i) => e === box().children[i])) return; B.slide([box()], () => N.forEach((e, i) => { if (box().children[i] !== e) box().insertBefore(e, box().children[i] || null); })); d.wait = performance.now() + 180;
   };
   const tick = () => { if (!d?.mv) return; const r = box().getBoundingClientRect(), h = hz(), p = d.p[h ? 0 : 1], v = p < (h ? r.left : r.top) + 30 ? -7 : p > (h ? r.right : r.bottom) - 30 ? 7 : 0; if (v) by(v); seat(); d.rf = requestAnimationFrame(tick); };
   const roll = (v) => { const f = () => { if (Math.abs(v) < .5) return; by(-v); v *= .94; glide = requestAnimationFrame(f); }; f(); };
@@ -25,14 +26,14 @@ export function railSort(ui) {
     const set = (x) => { S.layout = x; ui.app.saveSet(); ui.toolChanged(); }; set(l); ui.toast('ツールを並べ替えました', '元に戻す', () => set(old));
   };
   R.addEventListener('pointerdown', (e) => {
-    cancelAnimationFrame(glide); const t = e.target.closest('.in>[data-id]'), touch = e.pointerType !== 'mouse'; if (e.button || d || !e.isPrimary || !(t || (touch && e.target.closest('.in')))) return; d = { t, x: e.clientX, y: e.clientY, p: [e.clientX, e.clientY], id: e.pointerId, touch, wait: 0, t0: performance.now(), long: long(), lock: !!S.railLock };
+    cancelAnimationFrame(glide); const t = e.target.closest('.in>[data-id]'), touch = e.pointerType !== 'mouse'; if (e.button || d || !e.isPrimary || !(t || (touch && e.target.closest('.in')))) return; d = { t, x: e.clientX, y: e.clientY, p: [e.clientX, e.clientY], id: e.pointerId, touch, wait: 0, t0: performance.now(), long: long(), lock: !!t && isKept(ui, t.dataset.id) };
     if (touch && t && !d.lock) d.tm = setTimeout(() => { if (d && !d.on && !d.roll) lift(); }, HOLD);
   });
   addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return; const q = d.p, far = Math.hypot(e.clientX - d.x, e.clientY - d.y), i = hz() ? 0 : 1; d.p = [e.clientX, e.clientY];
     if (d.roll) { const n = performance.now(), m = d.p[i] - q[i]; by(-m); d.v = d.v * .6 + m / Math.max(1, n - d.at) * 16 * .4; d.at = n; return; }
     if (d.no) return; if (!d.mv) {
-      if (far < (d.touch ? 16 : 7)) { if (d.on) pos(); return; } if (!d.on) { clearTimeout(d.tm); const a = Math.abs([e.clientX - d.x, e.clientY - d.y][i]), b = Math.abs([e.clientX - d.x, e.clientY - d.y][1 - i]); if (d.lock && d.t && !(d.touch && d.long && a > b)) { d.no = true; ui.toast('ツールの並びは固定中です', '並びの固定をやめる', () => B.lock(false)); return; } if (!d.t || (d.touch && d.long && a > b)) { d.roll = true; d.v = 0; d.at = performance.now(); return; } lift(); } go();
+      if (far < (d.touch ? 16 : 7)) { if (d.on) pos(); return; } if (!d.on) { clearTimeout(d.tm); const a = Math.abs([e.clientX - d.x, e.clientY - d.y][i]), b = Math.abs([e.clientX - d.x, e.clientY - d.y][1 - i]); if (d.lock && d.t && !(d.touch && d.long && a > b)) { d.no = true; const d0 = d.t.dataset.id; if (S.railLock) ui.toast('ツールの並びは固定中です', '並びの固定をやめる', () => lockAll(ui, false)); else ui.toast('このツールは固定中です', 'このツールの固定を外す', () => lockOne(ui, d0, false)); return; } if (!d.t || (d.touch && d.long && a > b)) { d.roll = true; d.v = 0; d.at = performance.now(); return; } lift(); } go();
     }
     pos();
   });

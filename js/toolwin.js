@@ -1,5 +1,6 @@
 // ツールの設定(色・太さ)。選んでいるツール(▼)をもう一度押すと出る。形は4つ: 1列(row)・窓(win)・左のバー(left)・右のバー(right)
 // 「出したままにする」にすると、図面に書いても、ツールを替えても出たまま。出したままの左右のバーは、図面の横に場所を取る(図面を隠さない)
+import { lockMenu, lockIcon } from './raillock.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
@@ -30,7 +31,7 @@ export class ToolWin {
     const t = U.t.tool, id = this.id(), f = U.favOn(t), box = el('div', { className: 'bx' }), o = e.querySelector('.bx'), keep = o && this.kept === this.key() + this.shape ? [o.scrollLeft, o.scrollTop] : [0, 0], pin = this.pin, a = document.activeElement, back = e.contains(a) && a.getAttribute('aria-label'), g = id?.startsWith('g:') && U.groupTools(id.slice(2)), name = () => (f ? U.item(id).label : U.toolName(t));
     const use = (x) => { U.closePopups(); U.toBase(x); U.app.pick(x); this.open(); }, pop = (l, ic, fn, x) => { const b = btn(ic, l, (v) => fn(v.currentTarget), x); b.dataset.pop = 1; return b; };
     const title = row && g ? el('button', { type: 'button', className: 'tsk', 'data-pop': 1, title: 'ツールを選ぶ', 'aria-label': 'ツールを選ぶ', onclick: (v) => U.pop(v.currentTarget, g.map((x) => btnT(x, U.toolName(x), () => use(x), { className: x === t ? 'on' : '' }))), }, el('i', { html: icon(t) }), el('span', {}, name()), el('em', {}, '▾')) : el('span', { className: 'tsk' }, el('i', { html: icon(t) }), el('span', {}, name()));
-    const head = el('div', { className: 'tsh' }, el('i', { className: 'tsd', title: 'ドラッグで移動', html: icon('grip') }), title, ...(id ? [pop('置き換える・複製・削除', 'menu', (b) => U.toolMenu(b, id), { className: 'tsm' })] : []), pop('設定の出し方', 'arrange', (b) => this.shapes(b)), btn(U.bars.lockIcon(), U.bars.lockName(), () => U.bars.lock(), { className: U.set.railLock ? 'on' : '', 'aria-pressed': String(!!U.set.railLock) }), btn('x', '閉じる', () => this.close()));
+    const head = el('div', { className: 'tsh' }, el('i', { className: 'tsd', title: 'ドラッグで移動', html: icon('grip') }), title, ...(id ? [pop('置き換える・複製・削除', 'menu', (b) => U.toolMenu(b, id), { className: 'tsm' })] : []), pop('設定の出し方', 'arrange', (b) => this.shapes(b)), pop('ツールの並びの鍵', lockIcon(U), (b) => lockMenu(U, b), { className: U.set.railLock ? 'on' : '' }), btn('x', '閉じる', () => this.close()));
     U.bar({ t, live: true, box }); const G1 = g && !row ? [el('div', { className: 'tsg', role: 'group', 'aria-label': 'ツールを選ぶ' }, ...g.map((x) => btn(x, U.toolName(x), () => use(x), { className: x === t ? 'on' : '', 'aria-pressed': String(x === t) })))] : []; // まとめボタンは、ここでも中のツールを替えられる
     this.z.title = tr('引っ張って幅を変える'); e.replaceChildren(head, ...G1, box, this.z); e.className = 'ts-' + this.shape + (pin ? ' pinned' : ''); e.hidden = false; this.kept = this.key() + this.shape; [box.scrollLeft, box.scrollTop] = keep; if (back) [...e.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === back)?.focus(); this.grab(head); this.place(); this.more(); box.onscroll = () => this.more();
   }
