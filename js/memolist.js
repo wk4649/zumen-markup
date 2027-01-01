@@ -7,7 +7,7 @@ import { drawNo } from './drawno.js';
 import { tr, raw } from './i18n.js';
 const WR = ['ink', 'text', 'note', 'shape', 'line'];
 export const memoFilter = (colors) => (a) => WR.includes(kindOf(a)) && colors.has(colorOf(a));
-const pick = (g) => g.l.find((a) => a.memo || a.done != null || a.skip != null) || g.l.find((a) => a.type === 'ink') || g.l[0], typed = (g) => g.l.map((a) => (a.text || '').trim()).filter(Boolean).join('\n');
+const pick = (g) => g.l.find((a) => a.memo || a.done != null || a.skip != null) || g.l.find((a) => a.type === 'ink') || g.l[0], typed = (g) => g.l.map((a) => [a.text, a.cap?.t].filter(Boolean).join('\n').trim()).filter(Boolean).join('\n');
 // メモの字の部分(長い引き出し線や大きな囲みを除いた所)。表示座標
 export function core(p, g) {
   const M = G.rotMat(p.rot, p.w, p.h), z = Math.max(p.w, p.h) * .035, C = []; for (const a of g.l) { const b = G.bboxOf(G.corners(S.shape(a, p.mmpp).box).map((q) => G.apply(M, q))); if (Math.max(b[2] - b[0], b[3] - b[1]) >= z) continue; let c = { b, n: 1 }; for (let i = C.length - 1; i >= 0; i--) { const e = z * .5, k = C[i]; if (G.boxHit([c.b[0] - e, c.b[1] - e, c.b[2] + e, c.b[3] + e], k.b)) { c = { b: G.boxUnion(c.b, k.b), n: c.n + k.n }; C.splice(i, 1); i = C.length; } } C.push(c); }

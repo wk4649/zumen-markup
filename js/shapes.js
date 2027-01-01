@@ -8,7 +8,10 @@ export const MLABEL = { dist: '長さ', path: '連続長さ', area: '面積', an
 export const isBox = (a) => ['rect', 'ellipse', 'text', 'image', 'stamp', 'link', 'check'].includes(a.type);
 // チェック項目(選択・消去の対象外。タップで結果を入れる)。memo/date は備考欄・確認欄の開始位置
 export const CK = { memo: .58, date: .84 }, CKST = ['未', '良', '要修正', '対象外'];
-export const isPin = (a) => a.type === 'note' || a.type === 'audio';
+export const isPin = (a) => a.type === 'note' || a.type === 'audio', PIN = 20, pinSize = (a) => (a.type === 'audio' && a.size) || PIN; // 印の一辺。音声メモだけ大きさを変えられる
+const pinTo = (o, c, z = pinSize(o)) => { o.x = c[0] - z / 2; o.y = c[1] - z / 2; }, pinC = (a) => [a.x + pinSize(a) / 2, a.y + pinSize(a) / 2];
+export const sizePin = (a, size) => { const o = { ...a, size }; pinTo(o, pinC(a)); return o; }; // 中心は動かさない
+const dark = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 < 130; };
 export const hasVerts = (a) => ['line', 'polyline', 'polygon', 'measure'].includes(a.type); // 頂点を個別に動かせるもの
 export const canFill = (a) => ['rect', 'ellipse', 'polygon'].includes(a.type);
 let n = 0;
@@ -186,6 +189,10 @@ export function fitStamp(a) { // 文字の大きさと枠の形に合わせて�
   const s = stampSize(a), k = frameOf(a), e = Math.max(0, (a.fw ?? 1) - 1) * s * .3, [px, py, kx = 1] = { rect: [1.2, 1.6], round: [1.3, 1.6], pill: [1.9, 1.65], oval: [1, 2.2, 1.32], dbl: [1.9, 2.2], doval: [1.7, 2.8, 1.36], hex: [2.4, 1.8], cloud: [2.2, 2.5], none: [.5, 1.35] }[k], w = a.lines ? s * (k === 'cloud' || k === 'hex' ? 5.8 : k === 'dbl' || k === 'doval' ? 5.5 : 5) + e : Math.max(k === 'none' ? 0 : s * 3, textW(a.text || '', s) * kx + s * px) + e, h = a.lines ? w : s * py + e;
   return { ...a, size: s, x: a.x + a.w / 2 - w / 2, y: a.y + a.h / 2 - h / 2, w, h };
 }
+export function capBox(a) { // 音声メモの印の下に出すコメントの枠(ページ座標。回す前)
+  const t = a.cap, s = t.size, L = wrap(t.t, s, s * 22), q = fitStamp({ ...t, text: L.reduce((m, x) => (textW(x, 1) > textW(m, 1) ? x : m), ''), x: 0, y: 0, w: 0, h: 0 }), n = L.length, r = n > 1 && ['oval', 'doval', 'hex', 'cloud'].includes(frameOf(t)), w = q.w * (r ? 1.25 : 1), h = (q.h + (n - 1) * s * 1.3) * (r ? 1.2 : 1), c = pinC(a);
+  return { ...t, L, w, h, x: c[0] - w / 2, y: c[1] + pinSize(a) * .56 + 1 };
+}
 function frame(k, a, i) {
   const x0 = a.x + i, y0 = a.y + i, x1 = a.x + a.w - i, y1 = a.y + a.h - i, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (k === 'oval' || k === 'doval') return ellipse(cx, cy, w / 2, h / 2);
   if (k === 'hex') { const c = Math.min(h * .5, w * .25); return poly([[x0, cy], [x0 + c, y0], [x1 - c, y0], [x1, cy], [x1 - c, y1], [x0 + c, y1]], true); }
@@ -255,9 +262,14 @@ function build(a, mmpp) {
       break;
     }
     case 'audio': {
-      const c = [a.x + 10, a.y + 10], q = (l) => l.map(([x, y]) => [c[0] + x, c[1] + y]);
-      P.push({ d: ellipse(...c, 9.6, 9.6), fill: a.color, stroke: '#24405f', width: .8, op, fop: 1 }, { d: poly(q([[-6, -2.4], [-3.4, -2.4], [0, -5.4], [0, 5.4], [-3.4, 2.4], [-6, 2.4]]), true), fill: '#1c2736', op });
-      for (const r of [3, 5.6]) P.push({ d: poly(q(Array.from({ length: 9 }, (_, i) => { const t = (i - 4) * .22; return [1 + r * Math.cos(t), r * Math.sin(t)]; }))), stroke: '#1c2736', width: 1, op, cap: 1 });
+      const c = pinC(a), k = pinSize(a) / PIN, m = G.rotAbout(c, a.angle || 0), q = (l) => l.map(([x, y]) => G.apply(m, [c[0] + x * k, c[1] + y * k])), ink = dark(a.color) ? '#ffffff' : '#1c2736';
+      P.push({ d: ellipse(...c, 9.6 * k, 9.6 * k), fill: a.color, stroke: '#24405f', width: .8 * k, op, fop: 1 }, { d: poly(q([[-6, -2.4], [-3.4, -2.4], [0, -5.4], [0, 5.4], [-3.4, 2.4], [-6, 2.4]]), true), fill: ink, op });
+      for (const r of [3, 5.6]) P.push({ d: poly(q(Array.from({ length: 9 }, (_, i) => { const t = (i - 4) * .22; return [1 + r * Math.cos(t), r * Math.sin(t)]; }))), stroke: ink, width: k, op, cap: 1 });
+      if (a.cap?.t) {
+        const b = capBox(a), f = frameOf(b), s = b.size, lw = s * .112 * (b.fw ?? 1), fc = b.fc || b.color, y0 = b.y + b.h / 2 - (b.L.length - 1) * s * .65;
+        if (f !== 'none' || b.fill) P.push({ d: mapD(frame(f, b, lw / 2), m), stroke: f === 'none' ? null : fc, width: lw, fill: b.fill, fop: b.fop ?? 1, op }); if (f === 'dbl' || f === 'doval') P.push({ d: mapD(frame(f, b, lw * 2.2), m), stroke: fc, width: lw * .5, op });
+        b.L.forEach((t, i) => { if (!t) return; const o = G.apply(m, [c[0] - textW(t, s) / 2, y0 + s * (1.3 * i + .36)]); P.push({ text: t, x: o[0], y: o[1], size: s, color: b.color, angle: a.angle || 0, op }); });
+      }
       break;
     }
     case 'link': P.push({ d: poly(boxPts(a), true), stroke: a.color, width: 1, op, dash: [4, 2.5], fill: a.color, fop: .1 }); break;
@@ -327,7 +339,7 @@ export function paint(ctx, prims, getImg) {
 
 // ---- 当たり判定・変形 ----
 export function outline(a) { // 囲み選択の判定に使う代表点
-  if (isPin(a)) return G.corners([a.x, a.y, a.x + 20, a.y + 20]);
+  if (isPin(a)) return G.corners([a.x, a.y, a.x + pinSize(a), a.y + pinSize(a)]);
   return isBox(a) ? boxPts(a) : a.pts;
 }
 export function hit(a, p, tol, mmpp) {
@@ -353,7 +365,7 @@ export function moveBy(a, m) {
   if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
   if (a.leader) o.leader = G.apply(m, a.leader);
   if (isBox(a)) { const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]); o.x = c[0] - a.w / 2; o.y = c[1] - a.h / 2; if (Math.abs(r) > 1e-9) o.angle = (a.angle || 0) + r; }
-  if (isPin(a)) { const c = G.apply(m, [a.x + 10, a.y + 10]); o.x = c[0] - 10; o.y = c[1] - 10; }
+  if (isPin(a)) { pinTo(o, G.apply(m, pinC(a))); if (a.type === 'audio' && Math.abs(r) > 1e-9) o.angle = (a.angle || 0) + r; }
   if (a.type === 'measure' && Math.abs(r) > 1e-9) o.ta = (a.ta || 0) + r;
   return o;
 }
@@ -362,7 +374,7 @@ export function flip(a, h, c) {
   const m = h ? [-1, 0, 0, 1, 2 * c[0], 0] : [1, 0, 0, -1, 0, 2 * c[1]], o = { ...a };
   if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]); if (a.leader) o.leader = G.apply(m, a.leader);
   if (isBox(a)) { const q = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]); o.x = q[0] - a.w / 2; o.y = q[1] - a.h / 2; if (!['text', 'stamp'].includes(a.type)) o.angle = -(a.angle || 0); }
-  if (isPin(a)) { const q = G.apply(m, [a.x + 10, a.y + 10]); o.x = q[0] - 10; o.y = q[1] - 10; } if (a.type === 'image') o[h ? 'fx' : 'fy'] = !a[h ? 'fx' : 'fy'];
+  if (isPin(a)) pinTo(o, G.apply(m, pinC(a))); if (a.type === 'image') o[h ? 'fx' : 'fy'] = !a[h ? 'fx' : 'fy'];
   return o;
 }
 // 手書きの線を図形として読み取る。閉じていれば円・四角・多角形、開いていれば直線(ほぼ直線のときだけ)
@@ -384,7 +396,7 @@ export function scaleBy(a, anchor, sx, sy, angle, single) {
   const R = G.rotAbout(anchor, angle), Q = G.rotAbout(anchor, -angle), S = [sx, 0, 0, sy, anchor[0] * (1 - sx), anchor[1] * (1 - sy)], m = G.mul(R, G.mul(S, Q)), u = Math.sqrt(Math.abs(sx * sy)), o = { ...a };
   if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
   if (a.leader && !single) o.leader = G.apply(m, a.leader);
-  if (isPin(a)) { const c = G.apply(m, [a.x + 10, a.y + 10]); o.x = c[0] - 10; o.y = c[1] - 10; }
+  if (isPin(a)) { if (a.type === 'audio') { o.size = G.clamp(pinSize(a) * u, 8, 300); if (a.cap) o.cap = { ...a.cap, size: G.clamp(a.cap.size * u, 3, 200) }; } pinTo(o, G.apply(m, pinC(a))); }
   if (isBox(a)) {
     const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]), rel = (a.angle || 0) - angle; let fx = u, fy = u;
     if (Math.abs(Math.sin(rel)) < .01) { fx = sx; fy = sy; } else if (Math.abs(Math.cos(rel)) < .01) { fx = sy; fy = sx; }
@@ -406,6 +418,9 @@ export function sanitize(a) {
   const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
   if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2);
   if (Array.isArray(a.lines)) o.lines = a.lines.slice(0, 3).map(String);
+  if (o.type === 'audio' && typeof a.cap?.t === 'string' && a.cap.t.trim()) { // 印の下のコメント
+    const c = a.cap, h = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v), q = (o.cap = { t: c.t.slice(0, 2000), color: h(c.color) ? c.color : '#111111', size: num(c.size) && c.size > 0 ? c.size : 12 }); for (const k of ['fc', 'fill']) if (h(c[k])) q[k] = c[k]; for (const k of ['fw', 'fop']) if (num(c[k])) q[k] = c[k]; if (typeof c.frame === 'string' && Object.hasOwn(FRAMES, c.frame)) q.frame = c.frame;
+  }
   o.color ||= '#e02020'; if (o.type !== 'text' && !num(o.width)) o.width = 1;
   if (isBox(o) && ![o.x, o.y, o.w, o.h].every(num)) return null; if (isPin(o) && !(num(o.x) && num(o.y))) return null;
   if (!isBox(o) && !isPin(o) && !o.pts?.length) return null; if (o.type === 'measure' && !o.kind) return null;

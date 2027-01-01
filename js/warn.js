@@ -36,7 +36,7 @@ export function look(set) { // 受け取った設定が壊れていても描け�
   if (!Object.hasOwn(MARKS, w.mark)) w.mark = 'tri'; if (!Object.hasOwn(FR, w.frame)) w.frame = 'rect'; w.size = n(w.size, 9, 28, 16); w.fw = n(w.fw, .3, 4, 1); if (old) { w.v = 2; for (const [k, a] of [['kinds', 'em'], ['by', 'stamp']]) if (!w[k].includes(a) && !(k === 'by' && w.all)) w[k] = [...w[k], a]; } if (!Array.isArray(w.st)) w.st = null; w.title = String(w.title || '').slice(0, 40); w.mode = w.mode === 'rule' ? 'rule' : 'all'; w.words = typeof w.words === 'string' ? w.words.slice(0, 300) : wordsDef(); return w;
 }
 const stKey = (a) => (isEm(a.em) ? ['em:' + a.em] : a.type === 'stamp' && a.text && !a.sn ? ['tx:' + a.text] : []);
-const body = (a) => (a.type === 'text' || a.type === 'note' ? a.text : a.type === 'stamp' ? a.text || a.lines?.join(' ') : isEm(a.em) ? emWord(a.em, lang() === 'vi') : '') || '', kindIs = (a) => (isEm(a.em) && !(a.memo || '').trim() ? 'em' : a.type === 'stamp' ? 'stamp' : a.type === 'ink' && !a.hl && !(a.memo || '').trim() ? 'ink' : (a.type === 'text' || a.type === 'note' ? body(a) : a.memo || '').trim() ? 'text' : '');
+const body = (a) => (a.type === 'text' || a.type === 'note' ? a.text : a.type === 'audio' ? a.cap?.t : a.type === 'stamp' ? a.text || a.lines?.join(' ') : isEm(a.em) ? emWord(a.em, lang() === 'vi') : '') || '', kindIs = (a) => (isEm(a.em) && !(a.memo || '').trim() ? 'em' : a.type === 'stamp' ? 'stamp' : a.type === 'ink' && !a.hl && !(a.memo || '').trim() ? 'ink' : (a.type === 'text' || a.type === 'note' || a.type === 'audio' ? body(a) || a.memo || '' : a.memo || '').trim() ? 'text' : '');
 // 載せられる書き込みを集める。並びはページの順、表示の上から下
 export function collect(pages, org = pages) { // org: 囲みや星を探すページ(条件で書き込みを減らす前)
   const src = new Map(org.map((p) => [p.id, p]));

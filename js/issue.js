@@ -50,7 +50,7 @@ export function number(pages, o = {}) { // 番号の印を付け、箇所の一�
   return { pages: out, items };
 }
 export function words(l, mmpp) { // 一覧の「内容」
-  const t = [], k = new Set(); for (const a of l) { const s = a.type === 'measure' ? S.measureText(a, mmpp) : a.type === 'audio' ? '' : a.text || a.lines?.join(' ') || ''; if (s.trim() && !(a.gid && l.some((b) => b !== a && b.gid === a.gid && b.memo))) t.push(s.trim()); if (a.memo) t.push(a.memo.trim()); if (!s.trim() && !a.memo) k.add(tr(KINDS[kindOf(a)])); } return t.length ? t.join('\n') : '(' + [...k].join('・') + ')';
+  const t = [], k = new Set(); for (const a of l) { const s = a.type === 'measure' ? S.measureText(a, mmpp) : a.type === 'audio' ? a.cap?.t || '' : a.text || a.lines?.join(' ') || ''; if (s.trim() && !(a.gid && l.some((b) => b !== a && b.gid === a.gid && b.memo))) t.push(s.trim()); if (a.memo) t.push(a.memo.trim()); if (!s.trim() && !a.memo) k.add(tr(KINDS[kindOf(a)])); } return t.length ? t.join('\n') : '(' + [...k].join('・') + ')';
 }
 const ROWS = 7;
 export async function listPages(items, info, ref, crop, o = {}) { // 番号・場所の画像・ページ・内容・済 の表

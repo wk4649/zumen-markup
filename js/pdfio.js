@@ -140,7 +140,8 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
     if (dim && p.src) burn(pg, form([{ d: [['M', 0, 0], ['L', p.w, 0], ['L', p.w, p.h], ['L', 0, p.h], ['Z']], fill: '#ffffff', op: .6 }], M, G.bboxOf(G.corners([0, 0, p.w, p.h]).map((c) => G.apply(M, c)), 1)));
     if (burnForeign && p.src) burnAnnots(pg, ctx);
     if (!p.annots.length) return; const flat = allFlat || p.burn;
-    if (flat) { for (const a of p.annots) if (a.type !== 'link' && a.type !== 'audio') { const { prims, box } = shape(a, p.mmpp); burn(pg, form(prims, M, G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1))); } if (!p.annots.some((a) => a.type === 'link')) return; }
+    if (flat) { for (const a of p.annots) if (a.type !== 'link' && (a.type !== 'audio' || a.cap)) { // 音は入れられないので、コメントのない音声メモは出さない
+      const { prims, box } = shape(a, p.mmpp); burn(pg, form(prims, M, G.bboxOf(G.corners(box).map((c) => G.apply(M, c)), 1))); } if (!p.annots.some((a) => a.type === 'link')) return; }
     let arr = pg.node.lookupMaybe(N('Annots'), PDFArray); arr = arr ? ctx.obj(arr.asArray().slice()) : ctx.obj([]); pg.node.set(N('Annots'), arr);
     for (const a of p.annots) {
       if (flat && a.type !== 'link') continue;
@@ -189,7 +190,7 @@ function standard(a, p, M, rect) { // PDF標準の注釈種別と属性
     case 'tmark': { const q = []; for (let i = 0; i + 3 < a.pts.length; i += 4) { const [bl, br, tr, tl] = a.pts.slice(i, i + 4); q.push(tl, tr, bl, br); } return { dict: { Subtype: { hl: 'Highlight', ul: 'Underline', sq: 'Squiggly', st: 'StrikeOut' }[a.mk], C, QuadPoints: flat(q) } }; }
     case 'check': return { dict: { Subtype: 'Stamp', C, F: 196 }, contents: a.role === 'item' ? `[${CKST[a.st || 0]}] ${a.text}${a.memo ? ' / ' + a.memo : ''}` : a.text }; // 他ソフトで動かないよう固定
     case 'link': return { dict: { Subtype: 'Link', C, Border: [0, 0, 1], H: 'I' } };
-    case 'audio': return { dict: { Subtype: 'FileAttachment', C, Name: 'Paperclip' }, contents: a.text || '音声メモ' };
+    case 'audio': return { dict: { Subtype: 'FileAttachment', C, Name: 'Paperclip' }, contents: [a.cap?.t, a.text || '音声メモ'].filter(Boolean).join('\n') };
     case 'polygon': return st('Polygon', { Vertices: flat(a.pts), ...IC, ...BE });
     case 'rect': return a.angle ? st('Polygon', { Vertices: flat(boxPts(a)), ...IC, ...BE }) : st('Square', { ...IC, ...BE });
     case 'ellipse': return st('Circle', IC);
