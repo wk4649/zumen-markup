@@ -207,6 +207,11 @@ const label = (t, at, size, color, P, ang = 0) => {
 };
 // 太字は塗りと縁を重ねて描くため、半透明だと中抜けに見える。白と混ぜた色で代用する
 const mix = (h, op) => (op >= 1 ? h : '#' + [1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(h.slice(i, i + 2), 16)) * op).toString(16).padStart(2, '0')).join(''));
+function zoomFrame(a) { // 拡大図: 元の所の枠・つなぐ線・拡大した絵の枠
+  const sh = (q) => { const c = G.mid(q[0], q[2]), u = [(q[1][0] - q[0][0]) / 2, (q[1][1] - q[0][1]) / 2], v = [(q[3][0] - q[0][0]) / 2, (q[3][1] - q[0][1]) / 2], k = u[0] * v[1] - u[1] * v[0] || 1e-9; return { c, d: a.zr ? mapD(ellipse(0, 0, 1, 1), [...u, ...v, ...c]) : poly(q, true), to: (t) => { const d = [t[0] - c[0], t[1] - c[1]], x = (d[0] * v[1] - d[1] * v[0]) / k, y = (u[0] * d[1] - u[1] * d[0]) / k, r = (a.zr ? Math.hypot(x, y) : Math.max(Math.abs(x), Math.abs(y))) || 1e-9; return { r: 1 / r, p: [c[0] + d[0] / r, c[1] + d[1] / r] }; } }; }, A = sh(a.zb), B = sh(boxPts(a)), m = A.to(B.c), n = B.to(A.c);
+  return { under: [A.d, ...(m.r + n.r < 1 ? [poly([m.p, n.p])] : [])], over: B.d }; // 重なっているときは線を出さない
+}
+export const tips = (a) => [...(a.leader ? [a.leader] : []), ...(a.leaders || [])]; // 引出線の先(いくつでも)
 function build(a, mmpp) {
   const P = [], op = a.op ?? 1, area = (d) => { if (a.redact) { P.push({ d, fill: '#000000', stroke: '#e02020', width: .8, op: 1 }); return; } P.push({ d, ...st, fill, fop: a.fop ?? .3 }); if (a.hatch in HATCH) { const c = []; for (const s of d) for (let i = 1; i < s.length; i += 2) c.push([s[i], s[i + 1]]); P.push({ d: hatch(a.hatch, G.bboxOf(c), a.hg || 8), stroke: a.color, width: Math.max(.3, Math.min(a.width * .6, 1.5)), op, clip: d }); } }, st = { stroke: a.color, width: a.width, op, dash: dashOf(a), cap: 1 }, fill = a.fill || null;
   switch (a.type) {
@@ -229,9 +234,9 @@ function build(a, mmpp) {
     case 'ellipse': area(mapD(ellipse(a.x + a.w / 2, a.y + a.h / 2, a.w / 2, a.h / 2), G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0))); break;
     case 'text': {
       const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), bp = boxPts(a);
-      if (a.leader) {
-        const c = [G.mid(bp[0], bp[1]), G.mid(bp[1], bp[2]), G.mid(bp[2], bp[3]), G.mid(bp[3], bp[0])].sort((p, q) => G.dist(p, a.leader) - G.dist(q, a.leader))[0];
-        const h = arrow(a.leader, c, 8); P.push({ d: poly([c, h.base]), stroke: a.color, width: 1.2, op, cap: 0 }, { d: poly(h.tri, true), fill: a.color, op });
+      for (const tip of tips(a)) {
+        const c = [G.mid(bp[0], bp[1]), G.mid(bp[1], bp[2]), G.mid(bp[2], bp[3]), G.mid(bp[3], bp[0])].sort((p, q) => G.dist(p, tip) - G.dist(q, tip))[0];
+        const h = arrow(tip, c, 8); P.push({ d: poly([c, h.base]), stroke: a.color, width: 1.2, op, cap: 0 }, { d: poly(h.tri, true), fill: a.color, op });
       }
       if (fill || a.border) P.push({ d: poly(bp, true), stroke: a.border ? a.color : null, width: 1.2, fill, fop: a.fop ?? 1, op });
       const F = { font: a.font, bold: a.bold, italic: a.italic }, iw = a.w - PAD * 2;
@@ -279,7 +284,7 @@ function build(a, mmpp) {
       else if (a.mk === 'sq') { const [p, q] = L(.07), n = Math.max(2, Math.round(G.dist(p, q) / (h * .16))); P.push({ d: poly(Array.from({ length: n + 1 }, (_, k) => [0, 1].map((e) => p[e] + (q[e] - p[e]) * k / n + (tl[e] - bl[e]) * (k % 2 ? .07 : -.03)))), stroke: a.color, width: w * .8, op }); }
       else P.push({ d: poly([bl, br, tr, tl], true), fill: a.color, op, mul: true });
     } break;
-    case 'image': { let p = boxPts(a); if (a.fx) p = [p[1], p[0], p[3], p[2]]; if (a.fy) p = [p[3], p[2], p[1], p[0]]; P.push({ img: a.asset, op, m: [p[1][0] - p[0][0], p[1][1] - p[0][1], p[3][0] - p[0][0], p[3][1] - p[0][1], p[0][0], p[0][1]] }); break; }
+    case 'image': { const Z = a.zb && zoomFrame(a); if (Z) P.push(...Z.under.map((d) => ({ d, ...st, dash: null }))); let p = boxPts(a); if (a.fx) p = [p[1], p[0], p[3], p[2]]; if (a.fy) p = [p[3], p[2], p[1], p[0]]; P.push({ img: a.asset, op, m: [p[1][0] - p[0][0], p[1][1] - p[0][1], p[3][0] - p[0][0], p[3][1] - p[0][1], p[0][0], p[0][1]] }); if (Z) P.push({ d: Z.over, ...st, dash: null }); break; }
     case 'stamp': {
       const m = G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), put = (t, cx, cy, w, h) => { if (!t) return; const s = Math.min(h, w / Math.max(.1, textW(t, 1))), o = G.apply(m, [cx - textW(t, s) / 2, cy + s * .36]); P.push({ text: t, x: o[0], y: o[1], size: s, color: a.color, angle: a.angle || 0, op }); };
       const cx = a.x + a.w / 2, cy = a.y + a.h / 2, k = frameOf(a), lw = (a.size ? a.size * (a.lines ? .175 : .112) : Math.min(a.w, a.h) * (a.lines ? .035 : .07)) * (a.fw ?? 1), i = a.lines ? lw : lw / 2, fc = a.fc || a.color;
@@ -351,19 +356,20 @@ export function hit(a, p, tol, mmpp) {
     case 'polygon': return G.pathDist(p, a.pts, true) <= t + (a.cloud ? 5 : 0) || ((!!a.fill || !!a.hatch || !!a.redact) && G.inPoly(p, a.pts));
     case 'rect': { const q = boxPts(a); return G.pathDist(p, q, true) <= t + (a.cloud ? 5 : 0) || ((!!a.fill || !!a.hatch || !!a.redact) && G.inPoly(p, q)); }
     case 'ellipse': { const q = Array.from({ length: 32 }, (_, i) => G.apply(G.rotAbout([a.x + a.w / 2, a.y + a.h / 2], a.angle || 0), [a.x + a.w / 2 * (1 + Math.cos(i * Math.PI / 16)), a.y + a.h / 2 * (1 + Math.sin(i * Math.PI / 16))])); return G.pathDist(p, q, true) <= t || ((!!a.fill || !!a.hatch || !!a.redact) && G.inPoly(p, q)); }
-    case 'text': if (a.leader && G.pathDist(p, [a.leader, [a.x + a.w / 2, a.y + a.h / 2]]) <= tol) return true; // 引出線も対象
-    case 'image': case 'stamp': case 'link': return G.inPoly(p, boxPts(a)) || G.pathDist(p, boxPts(a), true) <= tol;
+    case 'text': if (tips(a).some((t) => G.pathDist(p, [t, [a.x + a.w / 2, a.y + a.h / 2]]) <= tol)) return true; // 引出線も対象
+    case 'image': case 'stamp': case 'link': if (a.zb && G.pathDist(p, a.zb, true) <= t + 1) return true; return G.inPoly(p, boxPts(a)) || G.pathDist(p, boxPts(a), true) <= tol;
     case 'note': case 'audio': return true;
     case 'measure': if (a.kind === 'count') return a.pts.some((q) => G.dist(p, q) <= (a.size || 10) * .8 + tol); if (G.pathDist(p, a.pts, a.kind === 'area') <= t) return true;
       return shape(a, mmpp).prims.some((q) => q.fill === '#ffffff' && q.d && G.inPoly(p, q.d.filter((s) => s.length > 1).map((s) => [s[1], s[2]])));
   }
   return false;
 }
+const far = (a, o, m) => { if (a.leaders) o.leaders = a.leaders.map((q) => G.apply(m, q)); if (a.zb) o.zb = a.zb.map((q) => G.apply(m, q)); }; // 本体から離れた点(引出線の先・拡大図の元の所)
 // 剛体変換(回転+移動)
 export function moveBy(a, m) {
   const r = Math.atan2(m[1], m[0]), o = { ...a };
   if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
-  if (a.leader) o.leader = G.apply(m, a.leader);
+  if (a.leader) o.leader = G.apply(m, a.leader); far(a, o, m);
   if (isBox(a)) { const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]); o.x = c[0] - a.w / 2; o.y = c[1] - a.h / 2; if (Math.abs(r) > 1e-9) o.angle = (a.angle || 0) + r; }
   if (isPin(a)) { pinTo(o, G.apply(m, pinC(a))); if (a.type === 'audio' && Math.abs(r) > 1e-9) o.angle = (a.angle || 0) + r; }
   if (a.type === 'measure' && Math.abs(r) > 1e-9) o.ta = (a.ta || 0) + r;
@@ -372,7 +378,7 @@ export function moveBy(a, m) {
 // 左右(h)・上下の反転。cは反転の中心
 export function flip(a, h, c) {
   const m = h ? [-1, 0, 0, 1, 2 * c[0], 0] : [1, 0, 0, -1, 0, 2 * c[1]], o = { ...a };
-  if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]); if (a.leader) o.leader = G.apply(m, a.leader);
+  if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]); if (a.leader) o.leader = G.apply(m, a.leader); far(a, o, m);
   if (isBox(a)) { const q = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]); o.x = q[0] - a.w / 2; o.y = q[1] - a.h / 2; if (!['text', 'stamp'].includes(a.type)) o.angle = -(a.angle || 0); }
   if (isPin(a)) pinTo(o, G.apply(m, pinC(a))); if (a.type === 'image') o[h ? 'fx' : 'fy'] = !a[h ? 'fx' : 'fy'];
   return o;
@@ -395,7 +401,7 @@ export const PRESET = { tri: [[.5, 0], [1, 1], [0, 1]], rtri: [[0, 0], [1, 1], [
 export function scaleBy(a, anchor, sx, sy, angle, single) {
   const R = G.rotAbout(anchor, angle), Q = G.rotAbout(anchor, -angle), S = [sx, 0, 0, sy, anchor[0] * (1 - sx), anchor[1] * (1 - sy)], m = G.mul(R, G.mul(S, Q)), u = Math.sqrt(Math.abs(sx * sy)), o = { ...a };
   if (a.pts) o.pts = a.pts.map((p) => [...G.apply(m, p), ...p.slice(2)]);
-  if (a.leader && !single) o.leader = G.apply(m, a.leader);
+  if (!single) { if (a.leader) o.leader = G.apply(m, a.leader); far(a, o, m); }
   if (isPin(a)) { if (a.type === 'audio') { o.size = G.clamp(pinSize(a) * u, 8, 300); if (a.cap) o.cap = { ...a.cap, size: G.clamp(a.cap.size * u, 3, 200) }; } pinTo(o, G.apply(m, pinC(a))); }
   if (isBox(a)) {
     const c = G.apply(m, [a.x + a.w / 2, a.y + a.h / 2]), rel = (a.angle || 0) - angle; let fx = u, fy = u;
@@ -416,7 +422,7 @@ export function sanitize(a) {
   if (typeof a.frame === 'string' && Object.hasOwn(FRAMES, a.frame)) o.frame = a.frame;
   if (a.dash && a.dash in DASH) o.dash = a.dash; if (a.unit in UNITS) o.unit = a.unit; if (a.au in AUNITS) o.au = a.au; if (a.hatch in HATCH) o.hatch = a.hatch; if (a.font === 'mincho') o.font = 'mincho'; if (['center', 'right'].includes(a.align)) o.align = a.align; if (['hl', 'ul', 'sq', 'st'].includes(a.mk)) o.mk = a.mk; if (Array.isArray(a.ends) && a.ends.length === 2 && a.ends.every((e) => e in ENDS)) o.ends = [...a.ends]; if (a.kind in MLABEL) o.kind = a.kind;
   const pt = (p) => Array.isArray(p) && p.length >= 2 && p.every(num);
-  if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2);
+  if (Array.isArray(a.pts)) o.pts = a.pts.filter(pt).map((p) => p.slice(0, 3)); if (pt(a.leader)) o.leader = a.leader.slice(0, 2); if (o.leader && Array.isArray(a.leaders)) { const l = a.leaders.filter(pt).slice(0, 50).map((q) => q.slice(0, 2)); if (l.length) o.leaders = l; } if (Array.isArray(a.zb) && a.zb.length === 4 && a.zb.every(pt)) { o.zb = a.zb.map((q) => q.slice(0, 2)); if (a.zr) o.zr = true; }
   if (Array.isArray(a.lines)) o.lines = a.lines.slice(0, 3).map(String);
   if (o.type === 'audio' && typeof a.cap?.t === 'string' && a.cap.t.trim()) { // 印の下のコメント
     const c = a.cap, h = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v), q = (o.cap = { t: c.t.slice(0, 2000), color: h(c.color) ? c.color : '#111111', size: num(c.size) && c.size > 0 ? c.size : 12 }); for (const k of ['fc', 'fill']) if (h(c[k])) q[k] = c[k]; for (const k of ['fw', 'fop']) if (num(c[k])) q[k] = c[k]; if (typeof c.frame === 'string' && Object.hasOwn(FRAMES, c.frame)) q.frame = c.frame;

@@ -19,7 +19,7 @@ export class ToolWin {
   get free() { return innerHeight > 480 && this.cfg[this.shape === 'row' ? 'tr' : 'tp']; } // 動かした場所。横にしたスマホは狭いので使わない
   get on() { return !!this.ui.m.doc && (this.show || this.pin); }
   get low() { return !this.el.hidden && this.shape === 'row' && !this.free; } // 図面の下に出ている
-  can(t = this.ui.t.tool) { return t === 'stamp' || !!this.ui.inkOf(t); }
+  can(t = this.ui.t.tool) { return t === 'stamp' || t === 'loupe' || !!this.ui.inkOf(t); }
   id() { const U = this.ui, t = U.t.tool, f = U.favOn(t); return f ? 'fav:' + f.id : U.solo(t) ? t : U.set.layout.find((x) => x.startsWith('g:') && U.groupTools(x.slice(2)).includes(t)); }
   open() { this.show = true; this.tool = this.key(); this.ui.toolChanged(); }
   close() { this.show = this.cfg.tpin = false; this.ui.app.saveSet(); this.ui.toolChanged(); }

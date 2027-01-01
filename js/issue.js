@@ -16,7 +16,7 @@ export function isStar(a) {
   if (n !== 10) return false; const c = v.reduce((s, q) => [s[0] + q[0] / n, s[1] + q[1] / n], [0, 0]), r = v.map((q) => Math.hypot((q[0] - c[0]) / w, (q[1] - c[1]) / h)), k = r[0] > r[1] ? 0 : 1; return r.every((x, i) => (i % 2 === k ? x > Math.max(r[(i + 1) % n], r[(i + n - 1) % n]) * 1.35 : true));
 }
 export const kindOf = (a) => (isStar(a) ? 'star' : a.hl || (a.type === 'tmark' && a.mk === 'hl') ? 'hl' : { polyline: 'line', polygon: 'shape', rect: 'shape', ellipse: 'shape', audio: 'note', image: 'stamp' }[a.type] || a.type);
-export const colorOf = (a) => (a.type === 'image' || !/^#[0-9a-f]{6}$/i.test(a.color || '') ? 'none' : a.color.toLowerCase());
+export const colorOf = (a) => ((a.type === 'image' && !a.zb) || !/^#[0-9a-f]{6}$/i.test(a.color || '') ? 'none' : a.color.toLowerCase());
 export function colorName(c, names) { // 決まった色でなければ、近い色の名前にする
   if (names[c]) return tr(names[c]); const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; if (d < 30) return tr(hi < 80 ? '黒' : hi > 235 ? '白' : '灰');
   const h = (hi === v[0] ? (v[1] - v[2]) / d + 6 : hi === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4) % 6 * 60; return tr(h < 16 || h >= 345 ? '赤' : h < 45 ? '橙' : h < 70 ? '黄' : h < 165 ? '緑' : h < 200 ? '水色' : h < 255 ? '青' : h < 290 ? '紫' : '桃');
