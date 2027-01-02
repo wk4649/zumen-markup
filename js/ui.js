@@ -7,6 +7,7 @@ import { align } from './serial.js';
 import { lookOf, stampKey, stampDialog } from './stamplook.js';
 import { charaDialog, recent, emGrid, sizeOf } from './chara.js';
 import { isEm, emWord } from './emart.js';
+import { artBtn, syncArt } from './restyle.js';
 import { collectDialog } from './collect.js';
 import { isGroup } from './groupbar.js';
 import { recolorDialog, days, dayName, can } from './recolor.js';
@@ -136,7 +137,7 @@ export class UI {
   closePopups() { this.pressOn = false; const P = $('#pop'); P.hidden = true; if (P.parentNode !== document.body) document.body.append(P); $('#mb')?.setAttribute('aria-expanded', 'false'); }
   // ---- 色・太さのバー(選択中は選択物に、そうでなければツールに効く) ----
   bar(host) { // host: 並べ替え画面から { t: ツール, st: 設定(お気に入り), box: 出す場所 }
-    const B = $('#bar'); if (!this.m.doc || this.dragging) return; if (!host) { this.bars.redraw?.(); this.tset?.paint(); } const sel = host ? [] : this.m.selected().map((x) => x.a), t = host?.t || this.t.tool, out = [], S0 = this.set, ST = host?.st || (t === 'stamp' && S0.stamp ? lookOf(S0) : host && !host.live ? this.baseStyle(t) : S0.styles[t]);
+    const B = $('#bar'); if (!this.m.doc || this.dragging) return; if (!host) { this.bars.redraw?.(); this.tset?.paint(); syncArt(this); } const sel = host ? [] : this.m.selected().map((x) => x.a), t = host?.t || this.t.tool, out = [], S0 = this.set, ST = host?.st || (t === 'stamp' && S0.stamp ? lookOf(S0) : host && !host.live ? this.baseStyle(t) : S0.styles[t]);
     const src = sel.length ? sel[0] : ST, get = (k) => (k === 'ends' ? (src ? S.endsOf(src) : ['none', 'none']) : src?.[k]);
     const put = (k, v, live) => { if (sel.length) { const ids = new Set(this.m.sel); this.m.mapAnnots(ids, (a) => { let o = { ...a, [k]: v }; if (k === 'cloud' && a.type === 'ellipse') return a; if (k === 'ends') delete o.arrow; if (a.type === 'text' && ['size', 'font'].includes(k)) o = S.fitText(o); if (a.type === 'stamp' && k === 'size') o = S.fitStamp(o); if (a.type === 'audio' && k === 'size') o = S.sizePin(a, v); return o; }, live ? 'st' + k + this.lk : undefined); } else { ST[k] = v; if (k === 'ends') delete ST.arrow; this.app.saveSet(); this.toolChanged(); } };
     const recent = (h) => { S0.pal = [h, ...S0.pal.filter((x) => x !== h)].slice(0, 6); this.app.saveSet(); };
@@ -163,7 +164,7 @@ export class UI {
     if (sel.length) {
       const T = new Set(sel.map((a) => a.type)), only = (...x) => [...T].every((q) => x.includes(q)), one = sel.length === 1, x0 = this.m.selected()[0], hl = sel.every((a) => a.hl || (a.type === 'tmark' && a.mk === 'hl'));
       const tx = this.m.selected().filter((x) => x.a.type === 'text'); if (tx.length === 1) out.push(btnT('edit', '文字を直す', () => this.t.editText(tx[0].p, tx[0].a))); /* グループの中の文字も直せる */ if (one && T.has('note')) out.push(btn('edit', '付箋を編集', () => this.editNote(x0.a, x0.p))); if (one && T.has('link')) out.push(btn('edit', 'リンク先を編集', () => this.editLink(x0.a))); if (one && T.has('audio')) out.push(btn('play', '再生', () => this.playAudio(x0.a)), btnT('text', x0.a.cap ? 'コメントを直す' : 'コメントを付ける', () => this.audioCap(x0.a))); if (only('audio')) { range('大きさ', 'size', 10, 160, 1, '', 1, S.PIN); colors([...AUC, ...COLORS]); sep(); } if (one && sel[0].kind === 'count') out.push(btn('edit', '名称を付ける', async () => { const n = await this.ask('数えるものの名称', sel[0].name || '', '例: 2GX1'); if (n != null) put('name', n); }));
-      out.push(btn('trash', '削除', () => this.m.remove(this.m.sel), { className: 'danger' }), btn('copy', '複製', () => this.t.duplicate()));
+      out.push(btn('trash', '削除', () => this.m.remove(this.m.sel), { className: 'danger' }), btn('copy', '複製', () => this.t.duplicate()), ...artBtn(this));
       const more = btn('arrange', '重なり・反転・整列', () => this.arrange(more, sel.length)); more.dataset.pop = 1; out.push(more); if (sel.length > 1) { const g = isGroup(sel); out.push(btn(g ? 'ungroup' : 'group', g ? 'グループを解除' : 'グループにする', () => this.t.group(!g), { className: g ? 'on' : '' })); }
       if (!only('text', 'note', 'audio', 'link')) out.push(btn('memo', 'メモを付ける', () => this.editMemo(sel), { className: sel[0].memo ? 'on' : '' })); out.push(btn('star', 'よく使う書き込みに登録', () => this.app.addLib(sel)));
       sep(); const pic = sel.some((a) => a.type === 'image' && !a.zb); if (!pic && !only('audio') && !sel.some((a) => a.redact)) colors(hl ? HLC : COLORS); const ink = !pic && !only('text', 'note', 'stamp', 'audio', 'link', 'tmark') && !sel.every((a) => a.kind === 'count') && !sel.some((a) => a.redact);

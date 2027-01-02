@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 export function strip(ui, texts) { // 設定の窓の一番上に並ぶ、選べるスタンプ
   const { el } = ui.kit, set = ui.set, w = set.emw === false ? '' : 'auto', now = set.stamp, vi = lang() === 'vi' ? texts.map((s) => ({ ...s, text: tr(s.text) })) : [];
   const L = [...Object.keys(EM).map((ch) => ({ ch, w })), ...(set.chs || []).filter((s) => !isEm(s.ch)), { lines: set.dateStamp, color: '#d01818' }, ...texts, ...vi, ...set.stamps];
-  const same = (s) => !!now && (s.ch ? s.ch === now.ch && (isEm(s.ch) || (s.w === now.w && (s.t || '') === (now.t || ''))) : !now.ch && stampKey(s) === stampKey(now));
+  const same = (s) => !!now && (s.ch ? s.ch === now.ch && (isEm(s.ch) || (s.w === now.w && (s.t || '') === (now.t || '') && (s.st || '') === (now.st || ''))) : !now.ch && stampKey(s) === stampKey(now));
   const r = el('div', { className: 'sqs', role: 'group', 'aria-label': 'スタンプを選ぶ' }, ...L.map((s) => { const n = stampName(s), on = same(s); return putFace(ui, el('button', { type: 'button', className: on ? 'on' : '', title: raw(n), 'aria-label': raw(n), 'aria-pressed': String(on), html: icon('stamp'), onclick: () => { ui.setStamp(s); ui.app.saveSet(); ui.toolChanged(); ui.t.overlay(); } }), { s, l: set.stst }); }));
   r.addEventListener('wheel', (e) => { if (!e.deltaX) { r.scrollLeft += e.deltaY; e.preventDefault(); e.stopPropagation(); } }, { passive: false }); r.onscroll = () => { if (r.isConnected) ui.sqx = r.scrollLeft; }; return r;
 }

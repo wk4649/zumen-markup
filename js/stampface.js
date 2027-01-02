@@ -18,7 +18,7 @@ function text(a) { // 文字・日付のスタンプ
   const p = S.shape(a, 0), b = p.box, k = Math.min(132 / (b[2] - b[0]), 96 / (b[3] - b[1])), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.ceil((b[2] - b[0]) * k) + 6; c.height = Math.ceil((b[3] - b[1]) * k) + 6; g.translate(3, 3); g.scale(k, k); g.translate(-b[0], -b[1]); S.paint(g, p.prims, () => null); return c;
 }
 export function putFace(ui, node, h) { // node の中の最初の絵を、スタンプの絵に替える
-  const s = h?.s; if (!s) return node; const a = s.ch ? null : ui.t.stampAnnot(s, { rot: 0, w: 842, h: 842 }, [0, 0], lookIn(h)), key = s.ch || JSON.stringify({ ...a, id: 0 });
+  const s = h?.s; if (!s) return node; const a = s.ch ? null : ui.t.stampAnnot(s, { rot: 0, w: 842, h: 842 }, [0, 0], lookIn(h)), key = s.ch ? `${s.ch} ${s.st || ''}` : JSON.stringify({ ...a, id: 0 });
   const put = (u) => { const v = node.querySelector('svg.i'); if (!v || !u) return; const m = new Image(); m.className = 'spic'; m.alt = ''; m.draggable = false; m.src = u; v.replaceWith(m); }, keep = (c) => { if (!c) return ''; const u = c.toDataURL('image/png'); if (made.size > 60) made.delete(made.keys().next().value); made.set(key, u); return u; };
-  if (made.has(key)) put(made.get(key)); else if (a) put(keep(text(a))); else charFace(s).then(keep).then(put).catch((e) => console.error(e)); return node;
+  if (made.has(key)) put(made.get(key)); else if (a) put(keep(text(a))); else charFace(s).then(keep).then(put).catch((e) => (s.st ? console.warn : console.error)(e)); return node;
 }
