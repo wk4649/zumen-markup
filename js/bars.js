@@ -4,6 +4,7 @@ import { raw, tr } from './i18n.js';
 import * as G from './geom.js';
 import { icon } from './icons.js';
 import { legend, meanZ } from './prefs.js';
+import { fit } from './tipbar.js';
 import { kindOf, dupTool } from './toolmenu.js';
 import { MAX, addBar, barName, colPick, colsOf, conf, dropBar, isBar, moveTo, num, railMenu, segs, settle, sidePick } from './rails.js';
 const $ = (s) => document.querySelector(s);
@@ -21,7 +22,7 @@ export class Bars {
   railOf(id) { return this.els.find((e) => !e.hidden && id && e.querySelector(`[data-id="${id}"]`)) || this.els[0]; }
   init() {
     this.els = [$('#rail')]; for (let n = 2; n <= MAX; n++) { const e = document.createElement('nav'); e.id = 'rail' + n; e.className = 'rail'; e.hidden = true; e.setAttribute('aria-label', tr(`バー${n}`)); this.els.at(-1).after(e); this.els.push(e); }
-    this.grips(); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); this.float('mean'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
+    this.grips(); this.ruler = new Ruler(this.ui); this.float('seg'); this.float('hist'); this.float('mean'); this.float('tipbar'); new ResizeObserver(() => this.place()).observe($('#stage')); addEventListener('resize', () => { this.apply(); this.ui.toolChanged(); });
     for (const R of this.els) R.addEventListener('contextmenu', (e) => { e.preventDefault(); const b = e.target.closest('[data-id]'); if (b && !this.moved) this.ui.toolMenu(b, b.dataset.id); else this.customize(); });
   }
   lockUp() { if (this.pinR.previousSibling !== this.gripR) this.gripR.after(this.pinR); lockUp(this.ui, this.pinR); }
@@ -34,7 +35,7 @@ export class Bars {
   place() {
     const s = $('#stage').getBoundingClientRect(), c = this.cfg, put = (el, f) => { if (!f) { el.style.left = el.style.top = el.style.maxWidth = ''; el.classList.remove('free'); return; } el.classList.add('free'); el.style.maxWidth = s.width - 12 + 'px'; const w = el.offsetWidth, h = el.offsetHeight; el.style.left = s.left + 6 + f[0] * Math.max(0, s.width - w - 12) + 'px'; el.style.top = s.top + 6 + f[1] * Math.max(0, s.height - h - 12) + 'px'; };
     this.ui.tset?.place(); if (this.drag) return; const B = $('#bar'); for (const { n } of this.list()) { const o = conf(this, n); put(this.el(n), o.rail === 'float' ? o.rf || [.1, .1] : null); } put(B, c.bar); const g = $('#seg'), b = !c.bar && B.childElementCount ? Math.max(12, s.bottom - B.getBoundingClientRect().top + 8) : this.ui.tset?.low ? Math.max(12, s.bottom - $('#tset').getBoundingClientRect().top + 8) : 12;
-    const flt = (e, f, bottom) => { e.classList.toggle('moved', !!f); const x = e.style; if (f) { x.left = 6 + f[0] * Math.max(0, s.width - e.offsetWidth - 12) + 'px'; x.top = 6 + f[1] * Math.max(0, s.height - e.offsetHeight - 12) + 'px'; x.bottom = 'auto'; } else { x.left = x.top = ''; x.bottom = bottom + 'px'; } }; flt(g, c.seg, b); const mn = $('#mean'); flt(mn, c.mean, 0); if (!c.mean) mn.style.bottom = 'auto'; flt($('#hist'), c.hist, b + (g.hidden || c.seg ? 0 : g.offsetHeight + 8));
+    const flt = (e, f, bottom) => { e.classList.toggle('moved', !!f); const x = e.style; if (f) { x.left = 6 + f[0] * Math.max(0, s.width - e.offsetWidth - 12) + 'px'; x.top = 6 + f[1] * Math.max(0, s.height - e.offsetHeight - 12) + 'px'; x.bottom = 'auto'; } else { x.left = x.top = ''; x.bottom = bottom + 'px'; } }; flt(g, c.seg, b); const mn = $('#mean'); flt(mn, c.mean, 0); if (!c.mean) mn.style.bottom = 'auto'; const tb = $('#tipbar'); if (!tb.hidden) { tb.style.left = tb.style.top = ''; fit(c.tipbar); flt(tb, c.tipbar, 0); if (!c.tipbar) tb.style.bottom = 'auto'; } flt($('#hist'), c.hist, b + (g.hidden || c.seg ? 0 : g.offsetHeight + 8));
   }
   sizer(e) { // 小窓の右下の角: 引っ張ると大きさが変わる(左上は動かない)
     const b = document.createElement('i'); b.className = 'rz'; b.title = tr('引っ張って大きさを変える'); e.append(b); b.onpointerdown = (v) => {
@@ -44,8 +45,8 @@ export class Bars {
       for (const [t, f] of [['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) addEventListener(t, f);
     };
   }
-  float(k) { // 「移動/書く」「戻る/進む」: どこをつかんでもドラッグで動かせる。動かさなければ普通のタップ
-    const e = $('#' + k); let d = null; const mv = (v) => { if (!d || v.pointerId !== d.id) return; if (!d.on) { if (Math.hypot(v.clientX - d.x, v.clientY - d.y) < 8) return; d.on = this.drag = true; e.classList.add('drag', 'moved'); } if (k === 'hist') $('#top').classList.toggle('drop', this.cfg.hf && !this.touch() && v.clientY < $('#top').getBoundingClientRect().bottom); const s = $('#stage').getBoundingClientRect(); e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(s.width - e.offsetWidth - 6, v.clientX - d.dx - s.left)) + 'px'; e.style.top = Math.max(6, Math.min(s.height - e.offsetHeight - 6, v.clientY - d.dy - s.top)) + 'px'; };
+  float(k) { // 「移動/書く」「戻る/進む」「色の意味」・図面の上の案内: どこをつかんでもドラッグで動かせる。動かさなければ普通のタップ
+    const e = $('#' + k); let d = null; const mv = (v) => { if (!d || v.pointerId !== d.id) return; if (!d.on) { if (Math.hypot(v.clientX - d.x, v.clientY - d.y) < 8) return; d.on = this.drag = true; e.classList.add('drag', 'moved'); if (k === 'tipbar') fit(true); } if (k === 'hist') $('#top').classList.toggle('drop', this.cfg.hf && !this.touch() && v.clientY < $('#top').getBoundingClientRect().bottom); const s = $('#stage').getBoundingClientRect(); e.style.bottom = 'auto'; e.style.left = Math.max(6, Math.min(s.width - e.offsetWidth - 6, v.clientX - d.dx - s.left)) + 'px'; e.style.top = Math.max(6, Math.min(s.height - e.offsetHeight - 6, v.clientY - d.dy - s.top)) + 'px'; };
     const up = (v) => { if (!d || v.pointerId !== d.id) return; const on = d.on; d = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return; this.drag = false; e.classList.remove('drag'); this.skip = performance.now(); if (k === 'hist' && $('#top').classList.contains('drop')) { $('#top').classList.remove('drop'); if (v.type === 'pointerup') return this.hist(false); } if (v.type === 'pointerup') { const s = $('#stage').getBoundingClientRect(), r = e.getBoundingClientRect(); this.cfg[k] = [G.clamp((r.left - s.left - 6) / Math.max(1, s.width - r.width - 12), 0, 1), G.clamp((r.top - s.top - 6) / Math.max(1, s.height - r.height - 12), 0, 1)]; this.ui.app.saveSet(); } this.place(); };
     const grab = (v, o) => { d = { id: v.pointerId, x: v.clientX, y: v.clientY, ...o }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); }; if (k === 'hist') this.grab = grab;
     e.addEventListener('pointerdown', (v) => { if (v.button || d) return; const r = e.getBoundingClientRect(); grab(v, { dx: v.clientX - r.left, dy: v.clientY - r.top, on: false }); });
@@ -111,12 +112,13 @@ export class Bars {
   slide(Ls, f) { // 並びが変わったとき、ほかのツールを今の場所からすべらせる
     const T = Ls.flatMap((L) => [...L.children]), b = new Map(T.map((t) => [t, t.getBoundingClientRect()])); f(); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; for (const t of T) { const p = b.get(t); if (!t.isConnected) continue; for (const a of t.getAnimations()) if (a.id === 'slide') a.cancel(); const q = t.getBoundingClientRect(), x = p.left - q.left, y = p.top - q.top; if (Math.abs(x) + Math.abs(y) > 1) t.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: 170, easing: 'ease-out', id: 'slide' }); }
   }
+  settle(Ls) { for (const L of Ls) for (const a of L.getAnimations({ subtree: true })) if (a.id === 'slide') a.finish(); } // すべっている途中の物を行き先へ着かせる。途中の位置で置く場所を決めると、1つ隣に入る
   sortable(root, A, B, save, tap) {
     let d = null; const still = () => { this.dragged = true; setTimeout(() => { this.dragged = false; }, 50); };
     const start = () => { d.on = true; const r = d.t.getBoundingClientRect(); d.g = d.t.cloneNode(true); d.g.className += ' ghost'; d.g.style.width = r.width + 'px'; d.g.style.height = r.height + 'px'; d.dx = d.x - r.left; d.dy = d.y - r.top; d.t.classList.add('lift'); root.append(d.g); root.classList.add('moving'); pos(d.x, d.y); mark(); }, pos = (x, y) => { d.g.style.left = x - d.dx + 'px'; d.g.style.top = y - d.dy + 'px'; }, mark = () => { for (const L of [A, B]) L.classList.toggle('over', !!d?.on && d.t.parentElement === L); };
     const down = (e) => { const t = e.target.closest('.tile'); if (!t || e.button || d) return; d = { t, x: e.clientX, y: e.clientY, id: e.pointerId, on: false, touch: e.pointerType === 'touch', wait: 0 }; if (d.touch) d.tm = setTimeout(() => { if (d) start(); }, 170); };
     const seat = () => { // 指の下へ入れる。すべっている間は待つ(行ったり来たりを防ぐ)
-      if (!d?.on) return; clearTimeout(d.tw); const now = performance.now(), [x, y] = d.p; if (now < d.wait) { d.tw = setTimeout(seat, d.wait - now + 5); return; }
+      if (!d?.on) return; clearTimeout(d.tw); const now = performance.now(), [x, y] = d.p; if (now < d.wait) { d.tw = setTimeout(seat, d.wait - now + 5); return; } this.settle([A, B]);
       const h = document.elementsFromPoint(x, y), z = h.find((n) => n === A || n === B), o = h.find((n) => n.classList?.contains('tile') && n !== d.g && n !== d.t && (n.parentElement === A || n.parentElement === B)); let L, ref; if (o) { const q = o.getBoundingClientRect(), S = o.parentElement, k = [...S.children]; L = S; ref = d.t.parentElement === S ? (k.indexOf(d.t) < k.indexOf(o) ? o.nextSibling : o) : x < q.left + q.width / 2 ? o : o.nextSibling; } else if (z && d.t.parentElement !== z) { L = z; ref = null; } else return;
       if (d.t.parentElement === L && (ref === d.t || ref === d.t.nextSibling)) return; this.slide([A, B], () => L.insertBefore(d.t, ref)); d.wait = now + 180; mark();
     };

@@ -31,7 +31,7 @@ export class Tabs {
     let e = this.find(doc.id); if (!e) this.L.push(e = { id: doc.id }); Object.assign(e, { name: doc.name, n: doc.pages.length, un: unsaved(doc), at: Date.now() }); if (doc.thumb) this.th.set(doc.id, doc.thumb);
     if (this.L.length > MAX) { const o = this.L.filter((x) => x.id !== doc.id && x.id !== this.app.m.doc?.id).sort((a, b) => a.at - b.at)[0]; this.drop(o.id); this.app.ui.toast(`タブは${MAX}個までのため、「${o.name}」を閉じました。「最近の図面」に残っています`); } this.save();
   }
-  drop(id) { this.L = this.L.filter((x) => x.id !== id); this.kept.delete(id); this.th.delete(id); }
+  drop(id) { const o = this.app.t.lap; if (o.on?.doc === id) o.clean(); this.L = this.L.filter((x) => x.id !== id); this.kept.delete(id); this.th.delete(id); }
   check(ids) { const n = this.L.length; for (const x of [...this.L]) if (!ids.has(x.id)) this.drop(x.id); if (n !== this.L.length) this.save(); }
   view() { const v = this.app.v; return { z: v.v.z, c: v.toWorld(v.W / 2, v.H / 2), cur: v.cur }; }
   keep(at, home) { // home: 図面を閉じたときは、次に開いて書き始めた時点を「途中の状態」に残す
@@ -41,7 +41,7 @@ export class Tabs {
   async same(file, h) { if (h?.isSameEntry) for (const x of this.L) { const d = this.app.m.doc?.id === x.id ? this.app.m.doc : await DB.getDoc(x.id).catch(() => null); if (d?.handle?.isSameEntry && d.stamp === file.lastModified && await h.isSameEntry(d.handle).catch(() => false)) return x.id; } return null; }
   async go(id) { // 切り替える。使っていたツールと開いていた一覧はそのまま
     const A = this.app, t = A.t, ui = A.ui; ui.closePopups(); if (this.ing || A.m.doc?.id === id) return; const had = !!A.m.doc, tool = t.tool, mv = t.mv, q = ui.q, p = had && !$('#panel').hidden && innerWidth > 640 ? ui.tab : null;
-    this.ing = true; try { await A.openStored(id, null, true); } finally { this.ing = false; } if (!had || A.m.doc?.id !== id) return; if (!['calib', 'shot', 'image'].includes(tool)) { t.mv = mv; t.use(tool); } if (p) { if (p === 'search') ui.q = q; ui.openPanel(p); }
+    this.ing = true; try { await A.openStored(id, null, true); } finally { this.ing = false; } if (!had || A.m.doc?.id !== id) return; if (!['calib', 'shot', 'image'].includes(tool) && !(tool === 'lap' && t.lap.on)) { t.mv = mv; t.use(tool); } if (p) { if (p === 'search') ui.q = q; ui.openPanel(p); }
   }
   async close(id) {
     const A = this.app, i = this.L.findIndex((x) => x.id === id), x = this.L[i]; if (!x || this.ing) return; const cur = A.m.doc?.id === id, nx = this.L[i + 1] || this.L[i - 1]; this.drop(id);

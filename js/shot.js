@@ -23,10 +23,13 @@ export class Shot {
     const p = this.shown(), hide = !p || g?.k === 'box'; this.bar(hide || g?.k === 'shot' ? null : p); if (hide) return; const b = this.box(p), r = this.t.v.rectOf(p.id), v = this.t.v.v, X = v.x + r.x * v.z, Y = v.y + r.y * v.z;
     c.beginPath(); c.rect(X, Y, r.w * v.z, r.h * v.z); c.rect(b[0], b[1], b[2] - b[0], b[3] - b[1]); c.fillStyle = 'rgba(20,30,50,.22)'; c.fill('evenodd'); c.strokeStyle = '#2f6fed'; c.lineWidth = 2; c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); for (const k of this.grips(p)) this.t.dot(c, k.s, 6.5);
   }
-  bar(p) { // 範囲の上。入らなければ下、それも無理なら範囲の中
-    const B = document.querySelector('#shotbar'); if (!p) { B.hidden = true; return; } const { btn, btnT } = this.t.ui.kit, V = this.t.v, lang = tr('コピー');
-    if (B.dataset.l !== lang) { B.dataset.l = lang; B.replaceChildren(btnT('clip', 'コピー', () => this.copy(), { className: 'primary' }), btn('save', '画像ファイルにする', () => this.file()), btn('x', 'やめる', () => this.clear())); }
-    const b = this.box(p); B.hidden = b[2] < 0 || b[0] > V.W || b[3] < 0 || b[1] > V.H; if (B.hidden) return; const w = B.offsetWidth, h = B.offsetHeight, y = b[1] - h - 14 >= 6 ? b[1] - h - 14 : b[3] + h + 14 <= V.H - 6 ? b[3] + 14 : Math.max(6, b[1] + 14); B.style.left = G.clamp((b[0] + b[2] - w) / 2, 6, Math.max(6, V.W - w - 6)) + 'px'; B.style.top = y + 'px';
+  get kind() { return ''; }
+  keys({ btn, btnT }) { return [btnT('clip', 'コピー', () => this.copy(), { className: 'primary' }), btn('save', '画像ファイルにする', () => this.file()), btn('x', 'やめる', () => this.clear())]; }
+  bar(p) { // 範囲の上。入らなければ下、それも無理なら範囲の中。案内の帯には重ねない
+    const B = document.querySelector('#shotbar'); if (!p) { B.hidden = true; return; } const V = this.t.v, lang = this.kind + tr('コピー');
+    if (B.dataset.l !== lang) { B.dataset.l = lang; B.replaceChildren(...this.keys(this.t.ui.kit)); }
+    const b = this.box(p); B.hidden = b[2] < 0 || b[0] > V.W || b[3] < 0 || b[1] > V.H; if (B.hidden) return; const w = B.offsetWidth, h = B.offsetHeight, x = G.clamp((b[0] + b[2] - w) / 2, 6, Math.max(6, V.W - w - 6)), g = document.querySelector('#tipbar'), t = g.offsetTop, e = t + g.offsetHeight, on = !g.hidden && x < g.offsetLeft + g.offsetWidth + 6 && x + w > g.offsetLeft - 6, ok = (y) => y >= 6 && y + h <= V.H - 6 && !(on && y < e + 6 && y + h > t - 6);
+    B.style.left = x + 'px'; B.style.top = ([b[1] - h - 14, b[3] + 14, Math.max(6, b[1] + 14), e + 6, t - h - 6].find(ok) ?? G.clamp(b[1] + 14, 6, Math.max(6, V.H - h - 6))) + 'px';
   }
   async image() { const p = this.page(), R = G.rotMat(p.rot, p.w, p.h), d = G.bboxOf(G.corners(this.r.b).map((q) => G.apply(R, q))), w = d[2] - d[0], h = d[3] - d[1], s = Math.min(8, 3000 / Math.max(w, h), Math.sqrt(5e6 / (w * h))); return { w, h, c: await this.t.ui.app.crop(p, s, d[0], d[1], w, h) }; }
   async copy() {

@@ -15,5 +15,5 @@ export async function restart(app, note) { // 設定を入れ替えたあと: �
 }
 export async function comeBack(app) { // 読み直したあと
   let b = null; try { b = JSON.parse(box.get()); } catch { /* 壊れた控え */ } box.del(); if (!b) return;
-  if (b.id && !app.m.doc) await app.openStored(b.id, b.page); if (b.n) app.ui.toast(b.n); else if (b.v === NEWS[0].v) app.ui.toast(`最新の版です(版 ${NEWS[0].v})`);
+  if (b.id && !app.m.doc) await app.openStored(b.id, b.page); if (b.n) app.ui.toast(b.n); else if (b.v === NEWS[0].v) app.news.check(true).then(() => app.ui.toast(app.news.next?.length ? '新しい版を配っている途中です。10分ほどたってから、もう一度「更新」を押してください' : `最新の版です(版 ${NEWS[0].v})`));
 }

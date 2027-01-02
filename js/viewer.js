@@ -16,7 +16,7 @@ export class Viewer {
     this.m = model; this.stage = stage; this.main = stage.querySelector('#main, .main'); this.live = stage.querySelector('#live, .live');
     this.ctx = this.main.getContext('2d'); this.lctx = this.live.getContext('2d');
     this.v = { x: 0, y: 0, z: 1 }; this.rects = []; this.docs = {}; this.base = new Map(); this.detail = new Map(); this.imgs = new Map(); this.failed = new Set();
-    this.single = false; this.cur = 0; this.hidden = null; this.marks = []; this.onview = []; this.gen = 0;
+    this.single = false; this.cur = 0; this.hidden = null; this.swap = null; /* 書式のコピーのプレビュー: ページid → 写した後の書き込み */ this.marks = []; this.onview = []; this.gen = 0;
     new ResizeObserver(() => this.resize()).observe(stage); this.resize();
     model.addEventListener('change', (e) => { if (e.detail.structural) this.layout(); this.draw(); this.schedule(); });
   }
@@ -96,9 +96,9 @@ export class Viewer {
       const b = this.base.get(this.key(p)); if (b) { b.t = performance.now(); c.drawImage(b.c, x, y, r.w * z, r.h * z); }
       const t = this.detail.get(p.id); if (t && t.key === this.key(p) && t.s > (b ? b.s : 0) && z * d > (b ? b.s : 0) * .9) c.drawImage(t.c, x + t.x * z, y + t.y * z, t.w * z, t.h * z);
       if (!b && p.src) { c.fillStyle = '#8a93a3'; c.font = '14px sans-serif'; c.textAlign = 'center'; c.fillText(tr(this.failed.has(this.key(p)) ? 'このページは表示できません' : '読み込み中…'), x + r.w * z / 2, y + r.h * z / 2); }
-      const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D); this.lines(c, p);
+      const M = this.mat(p), D = G.mul([d, 0, 0, d, 0, 0], M), I = G.inv(M), vb = G.bboxOf([[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]].map((q) => G.apply(I, q))); c.setTransform(...D); this.lines(c, p); this.under?.(c, p);
       for (const k of this.marks) if (k.pid === p.id) { c.fillStyle = k.on ? 'rgba(255,120,0,.5)' : 'rgba(255,215,0,.42)'; c.beginPath(); k.q.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.fill(); }
-      for (const a of p.annots) { if (a.id === this.hidden) continue; const s = shape(a, p.mmpp); if (G.boxHit(s.box, vb)) paint(c, s.prims, (i) => this.image(i)); }
+      for (const a of this.swap?.get(p.id) || p.annots) { if (a.id === this.hidden) continue; const s = shape(a, p.mmpp); if (G.boxHit(s.box, vb)) paint(c, s.prims, (i) => this.image(i)); }
       this.extra?.(c, p, vb); c.restore();
     }
   }

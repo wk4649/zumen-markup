@@ -7,7 +7,7 @@ import { restart } from './renew.js';
 const G = { tool: 'layout railLock railKeep presets styles pal stamp chs chw emw keys ruler snap osnap hold serial adds tool', place: 'ui lefty pright zoom size barMin side tabv', look: 'look', words: 'means words word wordsOwn warn', reg: 'stamps dateStamp', check: 'checks viList', me: 'author coName lang' };
 export const NAMES = { tool: 'ツールの並び・色・太さ・お気に入り', place: 'バーの場所・文字の大きさ・利き手', use: '操作とファイル名の決まり', words: '色の意味・よく使う言葉・注意書きのデザイン', reg: '登録したスタンプ・書き込み', check: 'チェックリスト', look: 'デザイン', me: '名前・言語・署名' };
 const OF = new Map(Object.entries(G).flatMap(([g, l]) => l.split(' ').map((k) => [k, g]))), groupOf = (k) => OF.get(k) || 'use';
-const SKIP = new Set(['seen', 'mvTip', 'rulerTip', 'base']), KEEP = 'before-share'; // 端末ごとの控え
+const SKIP = new Set(['seen', 'upd', 'mvTip', 'rulerTip', 'base']), KEEP = 'before-share'; // 端末ごとの控え
 const b64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, bin = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), kind = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v), str = (v) => typeof v === 'string';
 

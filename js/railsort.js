@@ -19,7 +19,7 @@ export function railSort(ui) {
   };
   const lay = (x, N) => N.forEach((e, i) => { if (x.children[i] !== e) x.insertBefore(e, x.children[i] || null); });
   const seat = () => { // 指の位置に近い所へ入れる。すべっている間は待つ
-    if (performance.now() < d.wait) return; const x = under(), o = d.box, N = seats(d.was.get(x), [...x.children], d.t, before(x), fix); if (x === o && N.every((e, i) => e === x.children[i])) return;
+    if (performance.now() < d.wait) return; B.settle(d.was.keys()); const x = under(), o = d.box, N = seats(d.was.get(x), [...x.children], d.t, before(x), fix); if (x === o && N.every((e, i) => e === x.children[i])) return;
     B.slide(x === o ? [x] : [x, o], () => { lay(x, N); if (x !== o) lay(o, seats(d.was.get(o), [...o.children], null, null, fix)); }); d.box = x; d.wait = performance.now() + 180;
   };
   const tick = () => { if (!d?.mv) return; const x = d.box, r = x.getBoundingClientRect(), h = hzOf(x), p = d.p[h ? 0 : 1], v = !long(x) ? 0 : p < (h ? r.left : r.top) + 30 ? -7 : p > (h ? r.right : r.bottom) - 30 ? 7 : 0; if (v) by(x, v); seat(); d.rf = requestAnimationFrame(tick); };
