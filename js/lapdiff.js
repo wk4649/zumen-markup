@@ -37,15 +37,20 @@ export function join(L, d, ok = () => true) { // 近い枠どうしを1つに。
 }
 export function order(L, h) { const d = Math.max(1, h / 9), k = (b) => Math.floor((b[1] + b[3]) / 2 / d) * 1e6 + (b[0] + b[2]) / 2; return [...L].sort((a, b) => k(a) - k(b)); } // 上の段から、左から右へ
 function half(S, w, h) { const W = w >> 1, H = h >> 1, o = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0, i = y * W, p = 2 * y * w; x < W; x++, i++, p += 2) o[i] = (S[p] + S[p + 1] + S[p + w] + S[p + w + 1] + 2) >> 2; return [o, W, H]; }
-export function best(a, b, w, h, R) { // a をどれだけずらすと b にいちばん重なるか。粗い絵で当たりを付けて、細かくしていく
-  const P = [[a, b, w, h]]; while (R / 2 ** (P.length - 1) > 34 || (P.length < 4 && P.at(-1)[2] > 260)) { const [s, t, x, y] = P.at(-1); if (x < 40 || y < 40) break; const A = half(s, x, y), B = half(t, x, y); P.push([A[0], B[0], A[1], A[2]]); } let at = [0, 0], out = null;
+export function best(a, b, w, h, R) { // a をどれだけずらすと b にいちばん重なるか。粗い絵で見込みのある所をいくつか選び、細かくしながら確かめて、いちばん重なる所を答える
+  const P = [[a, b, w, h]]; while (R / 2 ** (P.length - 1) > 34 || (P.length < 4 && P.at(-1)[2] > 260)) { const [s, t, x, y] = P.at(-1); if (x < 40 || y < 40) break; const A = half(s, x, y), B = half(t, x, y); P.push([A[0], B[0], A[1], A[2]]); } let C = [[0, 0]], out = null;
   for (let l = P.length - 1; l >= 0; l--) {
-    const [s, t, x, y] = P[l], top = l === P.length - 1, r = top ? Math.ceil(R / 2 ** l) + 1 : 2, m = r + Math.max(...at.map(Math.abs)) + 2, W = x + 2 * m, T = new Uint8Array(W * (y + 2 * m)); for (let j = 0; j < y; j++) T.set(t.subarray(j * x, (j + 1) * x), (j + m) * W + m);
+    const [s, t, x, y] = P[l], top = l === P.length - 1, r = top ? Math.ceil(R / 2 ** l) + 1 : 2, m = r + Math.max(...C.flat().map(Math.abs)) + 2, W = x + 2 * m, T = new Uint8Array(W * (y + 2 * m)); for (let j = 0; j < y; j++) T.set(t.subarray(j * x, (j + 1) * x), (j + m) * W + m);
     const I = [], lim = top ? 50000 : 160000, thr = Math.max(4, 26 >> l); let n = 0; for (let i = 0; i < s.length; i++) if (s[i] > thr) n++; const st = Math.max(1, n / lim); let c = 0, nx = 0; for (let i = 0; i < s.length; i++) if (s[i] > thr && c++ >= nx) { nx += st; I.push(i); } if (!I.length) return null;
-    const K = new Int32Array(I.length), V = new Uint8Array(I.length); I.forEach((i, j) => { const q = i % x; K[j] = (((i - q) / x) + m) * W + q + m; V[j] = s[i]; }); const score = (dx, dy) => { const o = dy * W + dx; let z = 0; for (let j = 0; j < K.length; j++) z += V[j] * T[K[j] + o]; return z; }; let bs = -1, bd = at;
-    for (let dy = at[1] - r; dy <= at[1] + r; dy++) for (let dx = at[0] - r; dx <= at[0] + r; dx++) { const z = score(dx, dy) * (top ? 1 - .12 * (dx * dx + dy * dy) / (r * r) : 1); if (z > bs) { bs = z; bd = [dx, dy]; } } // 同じ形が並ぶ図面で、となりへ飛ばないよう、近い方を少しひいきする
-    if (l) at = [bd[0] * 2, bd[1] * 2]; else { const sub = (i) => { const d = [0, 0]; d[i] = 1; const p = score(bd[0] - d[0], bd[1] - d[1]), q = score(bd[0] + d[0], bd[1] + d[1]), k = p - 2 * bs + q; return k < 0 ? Math.max(-.5, Math.min(.5, (p - q) / (2 * k))) : 0; }; out = { dx: bd[0] + sub(0), dy: bd[1] + sub(1), gain: bs / Math.max(1, score(0, 0)) }; }
+    const K = new Int32Array(I.length), V = new Uint8Array(I.length); I.forEach((i, j) => { const q = i % x; K[j] = (((i - q) / x) + m) * W + q + m; V[j] = s[i]; }); const score = (dx, dy) => { const o = dy * W + dx; let z = 0; for (let j = 0; j < K.length; j++) z += V[j] * T[K[j] + o]; return z; };
+    const see = (at, r) => { const L = []; for (let dy = at[1] - r; dy <= at[1] + r; dy++) for (let dx = at[0] - r; dx <= at[0] + r; dx++) L.push([dx, dy, score(dx, dy)]); return L; }, near = ([dx, dy, z]) => z * (1 - .12 * Math.min(1, (dx * dx + dy * dy) * 4 ** l / (R * R || 1))), hi = (L) => L.sort((p, q) => near(q) - near(p)); // 同じ形が並ぶ図面で、となりへ飛ばないよう、近い方を少しひいきする
+    const L = []; for (const q of hi(top ? see(C[0], r) : C.flatMap((at) => hi(see(at, r)).slice(0, 1)))) { if (L.length === (top ? 6 : l ? 4 : 2)) break; if (!L.some((o) => Math.max(Math.abs(o[0] - q[0]), Math.abs(o[1] - q[1])) < (top ? 3 : 2))) L.push(q); }
+    if (l) C = L.map((q) => [q[0] * 2, q[1] * 2]); else { const [dx, dy, z] = L[0], sub = (i) => { const d = [0, 0]; d[i] = 1; const p = score(dx - d[0], dy - d[1]), q = score(dx + d[0], dy + d[1]), k = p - 2 * z + q; return k < 0 ? Math.max(-.5, Math.min(.5, (p - q) / (2 * k))) : 0; }; out = { dx: dx + sub(0), dy: dy + sub(1), gain: z / Math.max(1, score(0, 0)), alt: L[1] ? L[1][2] / z : 0 }; } // gain: 今の位置の何倍重なるか, alt: 2番目に合う所が、どれだけ近い合い方か
   } return out;
+}
+export function cover(a, b, w, h, dx, dy, r) { // ずらして重ねたとき、a の線のうち b にも線がある割合。線の多い図面ほど偶然に重なるので、その分を引く(0=偶然と同じ 1=すべて重なる)
+  const g = grow(b, w, h, r); dx = Math.round(dx); dy = Math.round(dy); let n = 0, k = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (a[i] > 60) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < w && v < h && g[v * w + u] > a[i] * KEEP) k++; } if (!n) return 0;
+  let f = 0, m = 0; for (let y = Math.max(0, y0 + dy); y <= Math.min(h - 1, y1 + dy); y += 2) for (let x = Math.max(0, x0 + dx); x <= Math.min(w - 1, x1 + dx); x += 2) { m++; if (g[y * w + x] > 60) f++; } f /= m || 1; return f > .97 ? 0 : (k / n - f) / (1 - f);
 }
 export class Engine {
   constructor() { this.L = {}; } // L[番号]: 0=全体 1=見えている所 2=細かく調べている所。U: 違う所の印, V: 細かく調べた結果の印
@@ -69,5 +74,6 @@ export class Engine {
     for (let y = 0; y < h; y++) for (let i = y * w + lo[y], e = y * w + hi[y]; i < e; i++) { let u = U[i]; if (u === 3) u = a[i] > b[i] ? 1 : 2; if (!u) { if (!o.clear) { const p = a[i], q = b[i], v = G1[p > q ? p : q]; F[i] = 0xff000000 | v << 16 | v << 8 | v; } continue; } const c = C[u], j = i * 4, k = Math.max(low, Math.min(1, (u === 1 ? a[i] : b[i]) / 120)) * o.op; if (o.clear) { D[j] = c[0]; D[j + 1] = c[1]; D[j + 2] = c[2]; D[j + 3] = k * 255; } else { D[j] = 255 + (c[0] - 255) * k; D[j + 1] = 255 + (c[1] - 255) * k; D[j + 2] = 255 + (c[2] - 255) * k; D[j + 3] = 255; } } return { buf };
   }
   best(l, R) { const L = this.L[l]; return L?.a && L.b ? best(L.a, L.b, L.w, L.h, R) : null; }
+  seek(l, R, r) { const L = this.L[l], o = this.best(l, R); this.free(l); return o && { ...o, fit: cover(L.a, L.b, L.w, L.h, o.dx, o.dy, r) }; } // 位置と、どれだけ重なったか
   free(l) { if (l == null) this.L = {}; else delete this.L[l]; return true; }
 }

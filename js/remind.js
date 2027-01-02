@@ -3,6 +3,7 @@ import { tr } from './i18n.js';
 export const REMIND = [[15, '15分'], [30, '30分'], [60, '60分'], [0, '出さない']];
 const $ = (s) => document.querySelector(s);
 export const dueOf = (d) => (d.due ? d.due : d.clean === false && (d.updated || 0) > (d.exported || 0) ? d.exported || d.updated : 0); // 保存していない最初の書き込みの時刻
+export const pdfOf = (d) => (dueOf(d) ? 'no' : d.exported ? (d.sent ? 'sent' : 'ok') : d.sources.length || d.pages.some((p) => p.annots.length) ? 'no' : ''); // 一覧の印: no=まだPDFに無い物がある, ok=PDFにある, sent=共有で渡した, 空=何も書いていない白紙
 export function late(app, now = Date.now()) { // → 出すなら経過した分、出さないなら0
   const d = app.m.doc, lim = (app.set.remind ?? 30) * 60000; if (!d || !lim) return 0; const t = dueOf(d); if (!t || now - t < lim || (app.later && now - app.later < lim)) return 0; return Math.floor((now - t) / 60000);
 }

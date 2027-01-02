@@ -18,7 +18,7 @@ import { POLY } from './tools.js';
 import { Bars } from './bars.js';
 import { tr, raw, use, lang, locale, pick } from './i18n.js';
 import { NEWS, HELP, TOOLH } from './help.js';
-import { REMIND } from './remind.js';
+import { REMIND, pdfOf } from './remind.js';
 import { noList } from './nolist.js';
 import { pagesPanel } from './pages.js';
 import { searchPanel } from './search.js';
@@ -257,7 +257,7 @@ export class UI {
   langChips(f) { return el('div', { className: 'chips lang', role: 'group', 'aria-label': '表示する言語' }, [['ja', '日本語'], ['vi', 'Tiếng Việt']].map(([k, l]) => el('button', { type: 'button', lang: k, className: lang() === k ? 'on' : '', onclick: (e) => { if (lang() !== k) f(k, e); } }, raw(l)))); }
   langSet() { // 固定の文言と、ホームの言語切替
     for (const e of document.querySelectorAll('[data-t]')) { e.dataset.ja ??= e.dataset.t === 'text' ? e.textContent : e.getAttribute(e.dataset.t); if (e.dataset.t === 'text') e.textContent = tr(e.dataset.ja); else e.setAttribute(e.dataset.t, tr(e.dataset.ja)); }
-    $('#lang').replaceChildren(this.langChips((l) => this.setLang(l))); $('#ver').textContent = tr(`版 ${NEWS[0].v}`); this.app.news.draw(); const S0 = this.set; if (lang() === 'vi' && !S0.viList) { S0.viList = true; S0.checks.push({ id: S.uid(), ...SAMPLE_VI }); this.app.saveSet(); }
+    $('#lang').replaceChildren(this.langChips((l) => this.setLang(l))); $('#ver').textContent = tr(`版 ${NEWS[0].v}`); this.app.news.draw(); this.app.tips.draw(); const S0 = this.set; if (lang() === 'vi' && !S0.viList) { S0.viList = true; S0.checks.push({ id: S.uid(), ...SAMPLE_VI }); this.app.saveSet(); }
   }
   setLang(l) { this.t.closeEditor(); this.set.lang = l; use(l); this.app.saveSet(); this.closePopups(); if (!$('#cust').hidden) this.bars.closeCust?.(); this.bars.grips(); $('#hist').replaceChildren(); this.top(); this.app.tabs.build(); this.langSet(); this.app.desk.lang(); this.app.recent(); if (this.m.doc) { this.app.co.chip(); this.toolChanged(); this.status(); if (!$('#panel').hidden) this.openPanel(this.tab); this.v.draw(); const T = this.t; if (T.fmt.on) T.fmt.show(); if (T.cline.on) T.cline.show(); T.lap.show(); T.lap.win.refresh(); T.overlay(); /* 出ている案内も、新しい言葉で出し直す */ } }
   guide(tab) { // 内容は help.js、図は figs.js、キーは今の設定から作るので、アプリの更新に合わせて変わる
@@ -266,7 +266,7 @@ export class UI {
     const tool = (t) => el('div', { className: 'tl' }, el('div', { html: sampleFig(t) }), el('div', {}, el('i', { html: icon(t) }), el('b', {}, TOOLN[t])), by[t] ? el('small', {}, `キー: ${by[t]}`) : null, el('p', {}, raw(pick(...TOOLH[t]))));
     const help = () => {
       const inG = new Set(Object.values(GROUPS).flat()), sets = [['よく使う道具', Object.keys(TOOLH).filter((t) => !inG.has(t))], ...Object.entries(GROUPS).map(([g, l]) => [GN[g], l.filter((t) => TOOLH[t])])];
-      const secs = [['画面の見方', [el('div', { className: 'gm' }, el('div', { html: mapFig() }), el('ol', {}, MAPN.map((x) => el('li', {}, raw(pick(...x))))))]], ...HELP.map((h) => [raw(pick(...h.t)), [el('div', { className: 'gg' }, h.l.map((r) => card(r[4], ...pick(r.slice(0, 2), r.slice(2, 4)))))]]), ['ツールの説明', sets.flatMap(([n, l]) => [el('h4', {}, n), el('div', { className: 'gt' }, l.map(tool))])]].map(([t, b]) => ({ t, h: el('h3', { tabIndex: -1 }, t), b }));
+      const secs = [['画面の見方', [el('div', { className: 'gm' }, el('div', { html: mapFig() }), el('ol', {}, MAPN.map((x) => el('li', {}, raw(pick(...x))))))]], ...HELP.map((h) => [raw(pick(...h.t)), [h.p ? el('p', { className: 'gl' }, raw(pick(...h.p))) : '', el('div', { className: 'gg' }, h.l.map((r) => card(r[4], ...pick(r.slice(0, 2), r.slice(2, 4)))))]]), ['ツールの説明', sets.flatMap(([n, l]) => [el('h4', {}, n), el('div', { className: 'gt' }, l.map(tool))])]].map(([t, b]) => ({ t, h: el('h3', { tabIndex: -1 }, t), b }));
       return index(secs);
     }, index = (secs) => [el('div', { className: 'gi' }, secs.map((s) => el('button', { type: 'button', onclick: () => { box.scrollTop += s.h.getBoundingClientRect().top - box.getBoundingClientRect().top - 6; s.h.focus({ preventScroll: true }); } }, s.t))), ...secs.flatMap((s) => [s.h, ...s.b])],
     diff = () => { // このアプリのために足した仕様: HELP で追加した版を書いた行。版を上げると自動で増える
@@ -357,5 +357,5 @@ export class UI {
     if (!id) await this.dialog('どのしおりから再開しますか？', [el('div', { className: 'sp' }, ...L.map(({ p, i }) => el('button', { type: 'button', className: 'row', onclick: (e) => { id = p.id; e.currentTarget.closest('dialog').querySelector('.bt button').click(); } }, el('span', {}, raw(p.mark)), el('small', {}, `${i + 1}ページ`))))], [['やめる', null]]);
     if (id) return this.app.openStored(d.id, id);
   }
-  recent(docs) { $('#allb').hidden = docs.length < 5; $('#recent').replaceChildren(...(docs.length ? docs.map((d) => el('div', { className: 'card' }, el('button', { type: 'button', onclick: () => this.app.openStored(d.id) }, d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('span', { className: 'ph' }), el('b', {}, raw(d.name)), el('small', {}, `${ago(d.updated)}・${d.pages.length}ページ`)), Object.assign(btn('trash', `${d.name} を一覧から削除`, () => this.app.removeDoc(d)), { className: 'del' }), d.pages.some((p) => p.mark) ? btnT('mark', 'しおりから再開', () => this.resume(d), { className: 'rs' }) : null)) : [el('p', { className: 'empty' }, 'PDFを開くと、ここに並びます。書き込みは自動で保存されます。')])); }
+  recent(docs) { const PD = { ok: 'PDF保存済み', no: 'PDF未保存', sent: 'PDF共有済み' }; $('#allb').hidden = docs.length < 5; $('#recent').replaceChildren(...(docs.length ? docs.map((d) => el('div', { className: 'card' }, el('button', { type: 'button', onclick: () => this.app.openStored(d.id) }, d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('span', { className: 'ph' }), el('b', {}, raw(d.name)), el('small', {}, `${ago(d.updated)}・${d.pages.length}ページ`), PD[pdfOf(d)] ? el('em', { className: 'pd ' + pdfOf(d) }, PD[pdfOf(d)]) : null), Object.assign(btn('trash', `${d.name} を一覧から削除`, () => this.app.removeDoc(d)), { className: 'del' }), d.pages.some((p) => p.mark) ? btnT('mark', 'しおりから再開', () => this.resume(d), { className: 'rs' }) : null)) : [el('p', { className: 'empty' }, 'PDFを開くと、ここに並びます。書き込みは自動で保存されます。')])); }
 }

@@ -37,7 +37,8 @@ export class Tabs {
   keep(at, home) { // home: 図面を閉じたときは、次に開いて書き始めた時点を「途中の状態」に残す
     const A = this.app, m = A.m, d = m.doc; if (d?.thumb) this.th.set(d.id, d.thumb); A.touched = false; if (d && this.find(d.id)) this.kept.set(d.id, { ...at, pages: d.pages, undoS: m.undoS, redoS: m.redoS, updated: d.updated, doc: A.pending ? { ...d } : null, last: home ? null : A.last, snapAt: A.snapAt, later: A.later }); }
   take(doc) { const k = this.kept.get(doc.id); if (!k || (k.updated || 0) < (doc.updated || 0)) return null; if (k.doc) Object.assign(doc, k.doc); doc.pages = k.pages; return k; } // ほかの窓で新しくなっていたら使わない
-  back(k) { const { v, m } = this.app; m.undoS = k.undoS; m.redoS = k.redoS; if (!isFinite(k.c[0])) return; if (v.single) { v.cur = k.cur; v.layout(); } v.v.z = k.z; v.v.x = v.W / 2 - k.c[0] * k.z; v.v.y = v.H / 2 - k.c[1] * k.z; v.clampView(); v.changed(); }
+  back(k) { const m = this.app.m; m.undoS = k.undoS; m.redoS = k.redoS; this.see(k); }
+  see(k) { const v = this.app.v; if (!isFinite(k.c[0])) return; if (v.single) { v.cur = k.cur; v.layout(); } v.v.z = k.z; v.v.x = v.W / 2 - k.c[0] * k.z; v.v.y = v.H / 2 - k.c[1] * k.z; v.clampView(); v.changed(); }
   async same(file, h) { if (h?.isSameEntry) for (const x of this.L) { const d = this.app.m.doc?.id === x.id ? this.app.m.doc : await DB.getDoc(x.id).catch(() => null); if (d?.handle?.isSameEntry && d.stamp === file.lastModified && await h.isSameEntry(d.handle).catch(() => false)) return x.id; } return null; }
   async go(id) { // 切り替える。使っていたツールと開いていた一覧はそのまま
     const A = this.app, t = A.t, ui = A.ui; ui.closePopups(); if (this.ing || A.m.doc?.id === id) return; const had = !!A.m.doc, tool = t.tool, mv = t.mv, q = ui.q, p = had && !$('#panel').hidden && innerWidth > 640 ? ui.tab : null;
