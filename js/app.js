@@ -39,7 +39,10 @@ import { NEWS } from './help.js';
 import { PDEF, fileName, layout, ownWords } from './prefs.js';
 import { Refer } from './refer.js';
 import { LOOK, apply, lookDialog, loadPhoto } from './look.js';
-import { gate, relock } from './lock.js';
+import { gate, relock, letIn } from './lock.js';
+import { enter } from './who.js';
+import * as Extra from './extra.js';
+import { askTo, now as chkNow } from './checkto.js';
 const $ = (s) => document.querySelector(s);
 const DEF = {
   styles: { pen: { color: '#e02020', width: 1.6, op: 1, press: true }, hl: { color: '#ffe600', width: 14, op: .8 }, eraser: { width: 26, part: false }, text: { color: '#e02020', size: 14, border: false }, callout: { color: '#e02020', size: 14 }, note: { color: '#ffd54a', width: 1 },
@@ -53,9 +56,9 @@ import { Updates } from './updates.js';
 import { shareDialog as setShare, receive } from './setshare.js';
 class App {
   async start() {
-    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; Object.assign(this.set.styles, this.set.base); this.set.base = {}; this.set.styles.callout = this.set.styles.calls = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); if (saved?.lang) ownWords(this.set); this.paint(); await gate((l) => { this.set.lang = l; this.saveSet(); }); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
+    this.canPick = 'showSaveFilePicker' in window; const saved = await DB.kvGet('settings').catch(() => null); this.set = { ...structuredClone(DEF), ...saved }; this.set.styles = { ...structuredClone(DEF.styles), ...saved?.styles }; Object.assign(this.set.styles, this.set.base); this.set.base = {}; this.set.styles.callout = this.set.styles.calls = this.set.styles.text; this.migrate(saved); this.set.lang ||= /^vi/i.test(navigator.language) ? 'vi' : 'ja'; use(this.set.lang); if (saved?.lang) ownWords(this.set); this.paint(); const sl = (l) => { this.set.lang = l; this.saveSet(); }; await enter(this, await gate(sl), sl); letIn(); loadPhoto(this.set.look); this.lib = (await DB.kvGet('library').catch(() => null)) || [];
     $('#editor').hidden = false; $('#editor').style.visibility = 'hidden';
-    this.m = new Model(); this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.desk = new Desk(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.news = new Updates(this, saved); this.tips = new Tips(this); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
+    this.m = new Model(); this.m.who = this.set.author; this.v = new Viewer(this.m, $('#stage')); this.checks = new Checks(this); this.refer = new Refer(this); this.desk = new Desk(this); this.ui = new UI(this); this.t = new Tools(this.m, this.v, this.ui, this.set); this.news = new Updates(this, saved); this.tips = new Tips(this); this.ui.init(); this.ui.langSet(); this.applySet(); $('#editor').hidden = true; $('#editor').style.visibility = '';
     this.side = new Side(this); this.co = new Co(this); scrollBar(this.ui, this.v, $('#stage'), () => this.t.stopInertia()); this.tabs = new Tabs(this); await this.tabs.init(); this.m.addEventListener('change', () => { this.touched = true; H.track(this); this.m.doc.updated = Date.now(); this.autosave(); });
     $('#moreb').onclick = (e) => { const o = $('#home').classList.toggle('more'); e.currentTarget.setAttribute('aria-expanded', String(o)); }; $('#allb').onclick = () => { $('#home').classList.add('all'); };
     $('#renew').onclick = () => renew(this); $('#open').onclick = () => this.pickPdf(); $('#blank').onclick = () => this.newBlank(); $('#refsb').onclick = () => this.refs(); $('#cob').onclick = () => coDialog(this); $('#pickb').onclick = () => pickHome(this); $('#voiceb').onclick = () => voiceDialog(this); $('#lists').onclick = () => this.checks.managerDialog(); $('#howto').onclick = () => this.ui.guide('help'); $('#diffb').onclick = () => this.ui.guide('diff'); $('#relock').onclick = relock; $('#design').onclick = () => lookDialog(this); $('#syncb').onclick = () => setShare(this);
@@ -67,7 +70,7 @@ class App {
     navigator.storage?.persist?.().catch(() => {}); await this.recent();
     if (this.news.moved) { if (saved) this.ui.toast(`アプリが新しくなりました(版 ${NEWS[0].v})`, '更新内容を見る', () => this.news.open()); this.saveSet(); }
     if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('nosw')) { if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => this.ui.toast('アプリの新しい版が届きました', '今すぐ切り替える', async () => { if (this.m.doc) await this.leave(); location.reload(); }), { once: true }); navigator.serviceWorker.register('sw.js').then((r) => { let t = Date.now(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - t > 36e5) { t = Date.now(); r.update().catch(() => {}); } }); }).catch((e) => console.warn('オフライン準備に失敗', e)); }
-    await this.desk.init(); await comeBack(this);
+    Extra.show(this); await this.desk.init(); await comeBack(this);
     document.documentElement.dataset.ready = 1;
   }
   migrate(saved) { // 以前の版の設定を引き継ぐ
@@ -109,7 +112,7 @@ class App {
   }
   async makeDoc(file, handle, ref) { // PDF → この端末の中の図面
       const bytes = new Uint8Array(await file.arrayBuffer()), src = S.uid(), r = await IO.importPdf(bytes, src); await DB.putFile(src, r.bytes);
-      const at = Date.now(), name = file.name.replace(/\.pdf$/i, ''), doc = { id: S.uid(), name, sources: [src], pages: r.pages, assets: r.assets, foreign: r.foreign, handle: handle || null, stamp: file.lastModified, file: name, bytes: file.size, sv: at, updated: at, exported: at, clean: true }, by = { [src]: r.bytes }; if (!ref) await this.checks.auto(doc, by); return { doc, by };
+      const at = Date.now(), name = file.name.replace(/\.pdf$/i, ''), doc = { id: S.uid(), name, sources: [src], pages: r.pages, assets: r.assets, foreign: r.foreign, chk: r.chk, handle: handle || null, stamp: file.lastModified, file: name, bytes: file.size, sv: at, updated: at, exported: at, clean: true }, by = { [src]: r.bytes }; if (!ref) await this.checks.auto(doc, by); return { doc, by };
   }
   async newBlank() { const doc = { id: S.uid(), name: tr('白紙') + ' ' + new Date().toLocaleDateString('ja-JP').replace(/\//g, '-'), sources: [], pages: [blankPage(1190.55, 841.89)], assets: {}, foreign: 0, handle: null, updated: Date.now(), exported: 0 }; await this.show(doc, {}); await this.flush(true); }
   async giveUp(e) { if (!this.m.doc || this.half) await this.leave(); return this.fail(e); } // 開けなかったとき: 前の図面が無事ならそのまま残す
@@ -179,9 +182,10 @@ class App {
   async dest(src, d) { const D = this.v.docs[src]; if (typeof d === 'string') d = await D.getDestination(d); if (!Array.isArray(d)) return -1; const n = typeof d[0] === 'number' ? d[0] : await D.getPageIndex(d[0]); return this.m.pages.findIndex((p) => p.src === src && p.idx === n); }
   async pdfLink(p, q) { if (!p.src) return; try { const k = p.src + '/' + p.idx; let l = this.links.get(k); if (!l) { l = (await (await this.v.docs[p.src].getPage(p.idx + 1)).getAnnotations()).filter((a) => a.subtype === 'Link'); this.links.set(k, l); } const [x, y] = G.apply(pageMatrix(p), q), a = l.find((z) => x >= z.rect[0] && x <= z.rect[2] && y >= z.rect[1] && y <= z.rect[3]); if (!a) return; if (a.url) return this.openUrl(a.url); const i = await this.dest(p.src, a.dest); if (i >= 0) this.v.go(i); } catch (e) { console.warn(e); } }
   async outline() { if (this.olc) return this.olc; const o = []; for (const s of new Set(this.m.pages.map((p) => p.src).filter(Boolean))) { const walk = async (l, d) => { for (const x of l || []) { if (o.length > 1000) return; const i = x.dest ? await this.dest(s, x.dest).catch(() => -1) : -1; if (i >= 0) o.push({ t: x.title, i, d }); await walk(x.items, Math.min(5, d + 1)); } }; await walk(await this.v.docs[s].getOutline(), 0); } return o; }
-  done(at, sent) { const d = this.m.doc; d.exported = at; d.clean = true; d.due = 0; d.sent = !!sent; this.later = 0; remind(this); this.flush(true); this.ui.status(); this.ui.toast(sent ? 'PDFを渡しました。届いたか、送り先で確かめてください' : 'PDFを保存しました', '印刷する', () => this.print()); }
-  async save(as) {
-    const d = this.m.doc; if (!this.canPick) return this.shareDialog(); try {
+  done(at, sent) { const d = this.m.doc; d.exported = at; d.clean = true; d.due = 0; d.sent = !!sent; this.later = 0; remind(this); this.flush(true); this.ui.status(); this.ui.toast(sent ? 'PDFを渡しました。届いたか、送り先で確かめてください' : 'PDFを保存しました', '印刷する', () => this.print(), [chkNow(this), '変える', () => this.checkTo()]); }
+  async checkTo() { if (await askTo(this, true)) return this.save(false, true); } // だれのチェックか・状態を選び直して、保存し直す
+  async save(as, asked) { // asked: だれのチェックかを、もう選んである
+    const d = this.m.doc; if (!this.canPick) return this.shareDialog({ asked }); if (!asked && !await askTo(this)) return; try {
       let h = as ? null : d.handle; if (h) {
         if ((await h.queryPermission?.({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') h = null; else {
           const f = await h.getFile().catch(() => null); if (!f) h = null; else if (d.stamp && f.lastModified !== d.stamp) { const r = await this.ui.dialog('元のファイルが変わっています', '開いた後に、別の端末やソフトで更新された可能性があります。上書きすると、その内容は失われます。', [['別名で保存', 'as', 'primary'], ['上書きする', 'ow', 'danger'], ['やめる', null]]); if (!r) return; if (r === 'as') h = null; } else if (!d.owOk) { const r = await this.ui.dialog('保存方法', `書き込みを「${f.name}」に保存します。`, [['元のファイルに上書き', 'ow', 'primary'], ['別名で保存', 'as']], true); if (!r) return; if (r === 'as') h = null; } } }
@@ -204,7 +208,8 @@ class App {
     const x = c.getContext('2d'); x.setTransform(...G.mul([s, 0, 0, s, -x0 * s, -y0 * s], G.rotMat(p.rot, p.w, p.h))); if (!p.src && p.bg) S.paint(x, S.gridPrims(p.bg, p.w, p.h)); for (const a of p.annots) S.paint(x, S.shape(a, p.mmpp).prims, (i) => V.image(i)); return c;
   }
   async shareDialog(o = {}) {
-    try { const at = Date.now(), b = await this.build(o), sub = o.pages || o.flat || o.issue || o.all, f = new File([b], this.file(o.tail ? o.tail : o.issue ? tr('_出図') : o.all ? tr('_全員分') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if ((r === 'ok' || r === 'sent') && !sub) this.done(at, r === 'sent');
+    const sub = o.pages || o.flat || o.issue || o.all; if (!sub && !o.asked && !await askTo(this)) return;
+    try { const at = Date.now(), b = await this.build(o), f = new File([b], this.file(o.tail ? o.tail : o.issue ? tr('_出図') : o.all ? tr('_全員分') : o.pages ? tr('_抜粋') : o.flat ? tr('_焼込') : ''), { type: 'application/pdf' }), r = await this.give(f, 'PDFができました', raw(`${f.name}(${(b.length / 1048576).toFixed(1)}MB)`), [['印刷する', 'print']]); if (r === 'print') return this.print(o); if ((r === 'ok' || r === 'sent') && !sub) this.done(at, r === 'sent');
     } catch (e) { if (e.name === 'AbortError') return; console.error(e); this.ui.dialog('書き出せませんでした', e.message || String(e), [['閉じる', true, 'primary']]); }
   }
   async convert(ok) { // ok: 確認済み。変換できたら true

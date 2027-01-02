@@ -6,7 +6,7 @@ import { mkPage, pageMatrix } from './model.js';
 import { nums, strOf, rectOf, readForeign, look, canPic, pictures, picAnnot, links, sayOf } from './foreign.js';
 const L = () => globalThis.PDFLib;
 const N = (s) => L().PDFName.of(s);
-const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark', DNO = 'ZMKDrawingNo', LEG = 'ZMKLegend'; // LEG: 「色の意味」を入れたページ(page=足したページ, burn=焼き込み済み)
+const DATA = 'ZMKData', SCALE = 'ZMKScale', MARK = 'ZMKBookmark', DNO = 'ZMKDrawingNo', LEG = 'ZMKLegend', CHK = 'ZMKCheck'; // CHK: だれのチェックか(checkto.js) / LEG: 「色の意味」を入れたページ(page=足したページ, burn=焼き込み済み)
 const LEN = { none: 'None', arrow: 'ClosedArrow', open: 'OpenArrow', dot: 'Circle', circle: 'Circle', square: 'Square', diamond: 'Diamond', slash: 'Slash', bar: 'Butt' };
 const f = (v) => { const s = (Math.abs(v) < 1e-6 ? 0 : v).toFixed(3); return s.includes('.') ? s.replace(/\.?0+$/, '') : s; };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -24,7 +24,10 @@ function viewOf(page) { // CropBox ∩ MediaBox (pdf.jsと同じ規則)
   const r = [Math.max(m[0], c[0]), Math.max(m[1], c[1]), Math.min(m[2], c[2]), Math.min(m[3], c[3])];
   return r[2] > r[0] && r[3] > r[1] ? r : m;
 }
-// 戻り値 {bytes, pages, assets, foreign}。自アプリの注釈は取り除いて書き込みデータへ戻す
+function chkOf(pdf) { // だれのチェックかの控え。形の合わない物は捨てる
+  try { const s = (x) => (typeof x === 'string' ? x.slice(0, 40) : ''), v = JSON.parse(strOf(pdf.catalog, CHK) || '[]'); return Array.isArray(v) ? v.filter((x) => x && typeof x.b === 'string' && Array.isArray(x.t)).slice(-60).map((x) => ({ b: s(x.b), t: x.t.map(s).filter(Boolean).slice(0, 60), at: +x.at || 0, ...(x.s === 0 || x.s === 1 ? { s: x.s } : {}) })) : []; } catch { return []; }
+}
+// 戻り値 {bytes, pages, assets, foreign, chk}。自アプリの注釈は取り除いて書き込みデータへ戻す
 export async function importPdf(bytes, srcId, convert = false) { // convert: ほかのアプリの書き込みも読み替える。関数なら、読み替えられない物を絵にするときに使う
   const pdf = await parse(bytes), { PDFArray, PDFDict, PDFRawStream, PDFNumber, PDFRef } = L(), assets = {}, pages = []; let removed = 0, foreign = 0; const pics = [];
   const assetKeys = new Map(); let touched = dropOutline(pdf);
@@ -57,7 +60,7 @@ export async function importPdf(bytes, srcId, convert = false) { // convert: ほ
   }
   for (const p of pages) for (const a of p.annots) if (a.type === 'link' && /^#\d+$/.test(a.to || '')) a.to = pages[now.indexOf(orig[+a.to.slice(1)])]?.id; // ページ番号→ページ
   touched ||= removed > 0; if (touched) sweep(pdf.context);
-  return { bytes: touched ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, converted: removed };
+  return { bytes: touched ? await pdf.save({ updateFieldAppearances: false }) : bytes, pages, assets, foreign, chk: chkOf(pdf), converted: removed };
 }
 // 自アプリが足したしおりを外す(書き出し時に作り直すため)
 function dropOutline(pdf) {
@@ -88,7 +91,7 @@ function readOwn(d, page, toBase, assets, keys, pdf) {
   try {
     const o = JSON.parse(utf8d.decode(L().decodePDFRawStream(s).decode())), r = rectOf(d);
     if (!r || o.rect.some((v, i) => Math.abs(v - r[i]) > .6) || (o.contents || '') !== strOf(d, 'Contents')) return null; // 他ソフトで変更済み
-    if (o.a?.lg) return LEG; let a = sanitize(o.a); if (!a) return null;
+    if (o.a?.lg) return LEG; let a = sanitize(o.a); if (!a) return null; if (a.author === undefined) a.author = strOf(d, 'T') || ''; // 名前のない分は、ないままにする(次に保存する人の物にしない)
     if (a.type === 'image' || a.type === 'audio') {
       const ref = String(d.get(N('ZMKImage'))); if (!keys.has(ref)) { const im = d.lookup(N('ZMKImage')); if (!(im instanceof L().PDFRawStream)) return null; const u = utf8d.decode(L().decodePDFRawStream(im).decode()); if (!(a.type === 'audio' ? /^data:audio\/[\w.+-]+(;[\w=.,"+-]+)*;base64,/ : /^data:image\/(png|jpeg);base64,/).test(u)) return null; const id = uid(); assets[id] = u; keys.set(ref, id); }
       a.asset = keys.get(ref);
@@ -149,12 +152,13 @@ export async function exportPdf(doc, getBytes, author = '', allFlat = false, { d
       const std = standard(a, p, M, rect), contents = std.contents || a.memo || '', { asset, ...save } = a; if (a.type === 'link' && a.to) { const n = doc.pages.findIndex((q) => q.id === a.to); if (n < 0) continue; save.to = '#' + n; std.dict.Dest = [targets[n].ref, 'Fit']; }
       const data = ctx.register(ctx.flateStream(utf8.encode(JSON.stringify({ v: 1, R: p.R, view: p.view, rect, contents, a: save }, (k, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))));
       const d = ctx.obj({ Type: 'Annot', Rect: rect, F: 4, P: pg.ref, CA: a.op ?? 1, AP: { N: ap }, ...std.dict }); if (a.type === 'link') { if (a.plain) d.set(N('Border'), ctx.obj([0, 0, 0])); d.delete(N('AP')); d.delete(N('CA')); if (a.url) d.set(N('A'), ctx.obj({ S: 'URI', URI: L().PDFString.of(encodeURI(a.url).replace(/%25/g, '%').replace(/[()\\]/g, (c) => '%' + c.charCodeAt(0).toString(16))) })); } if (a.type === 'audio' && audio[a.asset]) d.set(N('FS'), audio[a.asset]);
-      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (a.t) d.set(N('CreationDate'), L().PDFString.fromDate(new Date(a.t))); if (a.author || author) d.set(N('T'), text(a.author || author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
+      // 名前は書いた人の物。色の意味の表(lg)は、だれの書き込みでもない
+      d.set(N('NM'), text(a.id)); d.set(N('M'), now); if (a.t) d.set(N('CreationDate'), L().PDFString.fromDate(new Date(a.t))); if (a.lg) d.set(N(LEG), N('mark')); else if (a.author ?? author) d.set(N('T'), text(a.author ?? author)); if (contents) d.set(N('Contents'), text(contents)); if (std.da) d.set(N('DA'), L().PDFString.of(std.da));
       d.set(N(DATA), data); if (imgData[a.asset]) d.set(N('ZMKImage'), imgData[a.asset]);
       arr.push(ctx.register(d));
     }
   });
-  const marks = doc.pages.flatMap((p, i) => (p.mark ? [{ title: p.mark, ref: targets[i].ref }] : [])); if (marks.length) addOutline(pdf, marks); if (dropForeign) sweep(ctx);
+  const marks = doc.pages.flatMap((p, i) => (p.mark ? [{ title: p.mark, ref: targets[i].ref }] : [])); if (marks.length) addOutline(pdf, marks); if (dropForeign) sweep(ctx); if (doc.chk?.length) pdf.catalog.set(N(CHK), text(JSON.stringify(doc.chk))); else pdf.catalog.delete(N(CHK));
   return pdf.save({ updateFieldAppearances: false });
 }
 function content(q, M, used, font, gs, imgs) {
